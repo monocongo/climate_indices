@@ -92,6 +92,26 @@ MECHANISMS: dict[str, list[tuple[str, str, int]]] = {
             1,
         ),
     ],
+    # the end of the record writes the last k8max months held back and not only the k8 still open, as in pdi.f and in the
+    # library before #1665. k8max is the length of the last run of held-back months; settling a spell does not reset it.
+    # Each month keeps its own PMDI, unlike before #1666
+    "F": [
+        ("    k8: np.ndarray\n", "    k8: np.ndarray\n    k8max: np.ndarray\n", 1),
+        (
+            "        k8=np.zeros((n_cells,), dtype=int),\n",
+            "        k8=np.zeros((n_cells,), dtype=int),\n        k8max=np.zeros((n_cells,), dtype=int),\n",
+            1,
+        ),
+        (
+            "        state.k8 = np.where(defer, state.k8 + 1, state.k8)\n",
+            "        state.k8 = np.where(defer, state.k8 + 1, state.k8)\n"
+            "        state.k8max = np.where(defer, state.k8, state.k8max)\n",
+            1,
+        ),
+        ("if not np.any(state.k8 > 0):", "if not np.any(state.k8max > 0):", 1),
+        ("max_pending = int(state.k8.max())", "max_pending = int(state.k8max.max())", 1),
+        ("step = slot < state.k8\n", "step = slot < state.k8max\n", 1),
+    ],
 }
 
 

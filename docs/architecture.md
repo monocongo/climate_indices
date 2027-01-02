@@ -25,7 +25,7 @@ The **climate_indices** library implements a **layered library architecture** op
 |------------|---------|---------|
 | **Python** | 3.11-3.15 | Language runtime |
 | **scipy** | >=1.15.3 | Statistical distributions, numerical optimization |
-| **xarray** | >=2025.6.1 | Labeled multi-dimensional arrays, CF metadata |
+| **xarray** | >=2025.8.0 | Labeled multi-dimensional arrays, CF metadata |
 | **dask** | >=2025.7.0 | Parallel computation, lazy evaluation |
 | **h5netcdf** | >=1.8.0 | NetCDF file I/O backend |
 | **h5py** | >=3.11.0 | HDF5 library for h5netcdf (Python 3.11-3.14) |
@@ -1271,7 +1271,7 @@ Steps:
 FROM python:3.14-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock hatch_build.py ./
 COPY README.md LICENSE THIRD_PARTY_NOTICES.md ./
 COPY docs/licensing.md ./docs/licensing.md
 COPY src/ ./src/
@@ -1290,7 +1290,7 @@ ENTRYPOINT ["python", "-m", "climate_indices"]
 **Usage**:
 ```bash
 docker build -t climate_indices:X.Y.Z .
-docker run -v $(pwd)/data:/data climate_indices:X.Y.Z \
+docker run -v "$(pwd)/data:/data" climate_indices:X.Y.Z \
     --index spi --periodicity monthly --scales 6 \
     --netcdf_precip /data/precip.nc --var_name_precip prcp \
     --calibration_start_year 1981 --calibration_end_year 2010 \

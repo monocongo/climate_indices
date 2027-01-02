@@ -230,10 +230,10 @@ Reported by headline only. With each division's fitted factors the recursions di
 
 ### Figure specifications
 
-Figure 1 is rendered as manuscript 2 Figure 4 by `uv run python intercomparison/figures/make.py` (`intercomparison/figures/m2_fig4_divergence_rate.py`). Figure 2 is not rendered: no committed store holds its series, and figure scripts never recompute an index. It waits for [#1949](https://github.com/monocongo/climate_indices/issues/1949), which stores them.
+Figure 1 is rendered as manuscript 2 Figure 4 by `uv run python intercomparison/figures/make.py` (`intercomparison/figures/m2_fig4_divergence_rate.py`). Figure 2 is rendered by `intercomparison/figures/m2_fig_division_0101_divergence.py` as `figure-division-0101-divergence.pdf`, from the series stored by the [post hoc run](#post-hoc-categories-single-changes-and-traces). It marks two months with E, January and March 1919, because the Wells rules alone establish a spell in each.
 
 1. **Disagreement rate by division.** One value per division, `per_division_rate_P` in the results file (range 0.5% to 16%). Ranked horizontal bars with the median (6.0% in the rerun) marked and the lowest and highest divisions labelled; a choropleth over nClimDiv boundaries would need a geometry source that is not in the repository. The rendered figure has no class colouring, because the results file does not store each division's dominant class.
-2. **Annotated example series.** Division 0101, months 288 to 309 (1919-01 to 1920-10): Z-Index as bars, `pdi.f` and Wells PDSI as two lines, the establishment month (`x3 = 0.704` in the Wells port, below `pdi.f`'s threshold of 1) marked with the label E, and the later month where the two series rejoin marked. Source values are reproducible from the fixture with the commands above.
+2. **Annotated example series.** Division 0101, months 288 to 309 (1919-01 to 1920-10): Z-Index as bars, `pdi.f` and Wells PDSI as two lines, the two months in which the Wells port alone establishes a spell, January 1919 (`x3 = -0.618`) and March 1919 (`x3 = 0.704`), both below `pdi.f`'s threshold of 1 in magnitude, marked with the label E, and the later month where the two series rejoin marked. Source values are reproducible from the fixture with the commands above.
 
 ## Rerun on the current code, 2026-12-24
 
@@ -265,6 +265,56 @@ Classes A, C, E+T, E+A, E+A+C, A+C, E+T+A and E+T+C keep their episodes and mont
 ### The same scripts on v3.4.1, 2026-12-26
 
 Both scripts were run again at the release tag `v3.4.1` (`e27bcd9a876d152bc6275bd92c6f976d0b40edc4`), in a checkout of their own. They first check that the recursion modules are those of `273c7112`. Both output files are byte-identical to those of the rerun above, so its table and post hoc figures stand, and H5 still fails. The files are stored as `palmer-recursion-divergence-results-v3.4.1.json` and `palmer-recursion-divergence-sequences-v3.4.1.json`.
+
+### Post hoc: categories, single changes and traces
+
+Run on 2026-12-31 for [#2046](https://github.com/monocongo/climate_indices/issues/2046), after H1 to H5 were known. It registers no hypothesis and changes no verdict. The script runs against a checkout of `v3.4.1`. It refuses a checkout of another commit, or one whose package, study script or fixtures differ on disk from the tag. It stops unless it first gives the values stored in `palmer-recursion-divergence-results-v3.4.1.json`: the differing months, the largest difference, the class changes, the episodes, the months left by each change of rules, and the H5 counts. It gave all of them.
+
+```bash
+git worktree add --detach ../climate_indices-v3.4.1 v3.4.1
+uv run --project ../climate_indices-v3.4.1 python \
+    intercomparison/studies/palmer-recursion-categories/categories.py --checkout "$PWD/../climate_indices-v3.4.1"
+```
+
+The results are in `intercomparison/studies/palmer-recursion-categories/results/categories.json`.
+
+**Category transitions.** Months by Palmer class under each set of rules. A value on a boundary belongs to the class farther from zero, so +2.00 is moderately wet and −2.00 is moderate drought. No PDSI value in either series lies exactly on a boundary, so that choice changes no count here. Each column or row is named by the boundary of its class nearer to zero.
+
+| `pdi.f` rules ↓, Wells rules → | ≤ −4 | −3 | −2 | −1 | −0.5 | near normal | 0.5 | 1 | 2 | 3 | ≥ 4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ≤ −4 | 17,825 | 65 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 |
+| −3 | 0 | 27,947 | 220 | 0 | 0 | 14 | 3 | 0 | 0 | 0 | 0 |
+| −2 | 0 | 1 | 53,665 | 555 | 8 | 31 | 5 | 1 | 0 | 0 | 0 |
+| −1 | 0 | 0 | 1 | 80,156 | 1,215 | 183 | 13 | 10 | 0 | 0 | 0 |
+| −0.5 | 0 | 0 | 0 | 3 | 48,396 | 2,331 | 72 | 19 | 3 | 0 | 0 |
+| near normal | 0 | 0 | 0 | 9 | 528 | 67,070 | 529 | 14 | 4 | 0 | 0 |
+| 0.5 | 0 | 0 | 0 | 11 | 81 | 1,765 | 35,753 | 9 | 0 | 0 | 0 |
+| 1 | 0 | 0 | 0 | 12 | 38 | 180 | 900 | 72,641 | 2 | 0 | 0 |
+| 2 | 0 | 0 | 0 | 1 | 15 | 55 | 21 | 539 | 57,194 | 2 | 0 |
+| 3 | 0 | 0 | 0 | 0 | 10 | 25 | 1 | 3 | 240 | 32,694 | 2 |
+| ≥ 4 | 0 | 0 | 0 | 0 | 2 | 18 | 3 | 0 | 0 | 86 | 25,183 |
+
+The 9,860 months off the diagonal are the class changes of the table above. In 867 of them the two classes are not neighbors.
+
+**Changing one rule.** "Only this rule" gives the Wells form to one rule and leaves the others as in `pdi.f`; "all but this rule" does the reverse. An episode is one of the 3,789 in the unchanged recursions. It is removed when no month of its span still differs, and it remains when at least one does.
+
+"Months left" counts every month that differs after the change, also the months that did not differ before it, which are in no episode. With only E changed, 611 of the 2,846 months are new in this sense, and with only A changed, 8 of the 32,316. With all rules but one changed, the new months are 8 for E, 98 for A, 501 of the 936 for C and 20 for T. The other changes make no new month differ.
+
+| Rule | Only this rule: months left | Only this rule: episodes removed | All but this rule: months left | All but this rule: episodes remaining |
+| --- | ---: | ---: | ---: | ---: |
+| E establishment threshold | 2,846 | 3,422 | 32,119 | 3,603 |
+| A abatement offset | 32,316 | 164 | 1,255 | 220 |
+| C candidate carried | 33,004 | 21 | 936 | 68 |
+| T termination | 33,213 | 0 | 766 | 90 |
+| Tol tolerances | 33,213 | 0 | 0 | 0 |
+
+**Category changes by division.** The share of months in different classes runs from 0.065% (2902) to 5.6% (3008), with a median of 1.8%. In the months that H5 tests, which follow three months with an X3 of one sign and above 1.5 in magnitude in both recursions, 933 of 248,033 (0.38%) are in different classes, against the 9,942 (4.01%) that differ by more than 1e-9. In 96 divisions no such month changes class; the highest share is 2.3% (0501).
+
+**Smaller limits.** 30,824 months differ by more than 0.005, and 25,228 by more than 0.05.
+
+**Division 0501, September 1915 to December 1917.** The two states (X1, X2, X3 and the end probability) are the same in September 1915. They first differ in October 1915, also the month of the largest difference, and only in the end probability: 3.009 under the `pdi.f` rules and 3.029 under the Wells rules. X1, X2 and X3 stay equal through August 1917. In September the end probability returns to 0 under the `pdi.f` rules but is 1.039 under the Wells rules. The first cancels the possible end of the wet spell, so the months since October 1915 keep their X3 values. The second leaves the end open until December 1917, when the probability reaches 100 in both; the months since October 1915 then take their X1 or X2 values. October 1915 is therefore 7.955 under one set of rules and −0.180 under the other. The PDSI series differ through September 1917, and the states agree again in December 1917.
+
+**Division 0101, January 1919 to October 1920.** This is the series of figure specification 2, which [#1949](https://github.com/monocongo/climate_indices/issues/1949) asked for. #1949 names the pin `46481c48`. The series stored here is from `v3.4.1`, whose results are byte-identical to the stored rerun. The value that #1949 gives, an established X3 of 0.704 under the Wells rules, is that of March 1919. It is not the first: the Wells rules had already established a dry spell in January 1919, at −0.618, which the `pdi.f` rules did not. The spell of March ends in April 1919, the first month in which the PDSI differs. Both recursions establish a wet spell in May 1919, at 1.013 and 0.873, and the PDSI differs through August 1920. The two PDSI series are equal again from September 1920, when both take X2. The X3 values still differ then, 3.134 against 3.110.
 
 ## Limitations
 

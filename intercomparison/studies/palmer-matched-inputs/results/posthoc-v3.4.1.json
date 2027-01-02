@@ -1,0 +1,1711 @@
+{
+  "constants_and_calendar": {
+    "months_over_0.05": {
+      "file": "constants-calendar-months-v3.4.1.npz",
+      "first_month": "1895-01",
+      "last_month": "2022-12",
+      "sha256": "fe04c519f4e601ce3e76f073556537a13ab89536cbe321dfd6ac053aad32b1be"
+    },
+    "rows": {
+      "1998_28": {
+        "max_abs": 7.633584,
+        "median_abs": 0.012725,
+        "median_division_mae": 0.032964,
+        "months": 528384,
+        "new": 4,
+        "over_0.0051": 392976,
+        "over_0.05": 72662,
+        "over_1": 3536,
+        "remaining": 72658,
+        "resolved": 16
+      },
+      "1998_29": {
+        "max_abs": 7.633584,
+        "median_abs": 0.012729,
+        "median_division_mae": 0.032964,
+        "months": 528384,
+        "new": 0,
+        "over_0.0051": 393007,
+        "over_0.05": 72674,
+        "over_1": 3536,
+        "remaining": 72674,
+        "resolved": 0
+      },
+      "1998_29_formula": {
+        "max_abs": 7.633584,
+        "median_abs": 0.012728,
+        "median_division_mae": 0.032964,
+        "months": 528384,
+        "new": 1,
+        "over_0.0051": 393000,
+        "over_0.05": 72661,
+        "over_1": 3535,
+        "remaining": 72660,
+        "resolved": 14
+      },
+      "2024_28": {
+        "max_abs": 6.021037,
+        "median_abs": 0.002522,
+        "median_division_mae": 0.00298,
+        "months": 528384,
+        "new": 50,
+        "over_0.0051": 5086,
+        "over_0.05": 904,
+        "over_1": 524,
+        "remaining": 854,
+        "resolved": 71820
+      },
+      "2024_29": {
+        "max_abs": 6.021037,
+        "median_abs": 0.002524,
+        "median_division_mae": 0.003017,
+        "months": 528384,
+        "new": 50,
+        "over_0.0051": 5548,
+        "over_0.05": 904,
+        "over_1": 524,
+        "remaining": 854,
+        "resolved": 71820
+      }
+    }
+  },
+  "environment": {
+    "git_commit": "6fa904cd6a514571874c42af04548e7c3043e207",
+    "git_dirty": false,
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "platform": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+    "python": "3.14.7",
+    "scipy": "1.17.1",
+    "uv_lock_sha256": "acb3d82a0ae0decb7e5a3f02bfa06e7e8db39692a997c3e542bb56d7f04e8c50"
+  },
+  "inputs": {
+    "pcpndv": {
+      "path": "dl-nclimdiv-current-20261207/pcpndv",
+      "sha256": "f8fb6e1026d12b9c7f0cf58f29adeb16107322f665b7b204fe2d039448a4f70b"
+    },
+    "pdsidv": {
+      "path": "dl-nclimdiv-current-20261207/pdsidv",
+      "sha256": "231af2020a242f503b49459016d6e6300ba4cb35e69b827931bdc4751d4a8519"
+    },
+    "phdidv": {
+      "path": "dl-nclimdiv-current-20261207/phdidv",
+      "sha256": "ebbb07f06c1a0cab28c2abd724ec3da3e5243a293a2c26690f220ae9448d4a8b"
+    },
+    "pmdidv": {
+      "path": "dl-nclimdiv-current-20261207/pmdidv",
+      "sha256": "873dbac93b077ec1c842821cfa2ac50877be1b4adc6313b8cc66a5d5ac5b5d54"
+    },
+    "soil_1998": {
+      "path": "dl-pdif/soilcnst.asc",
+      "sha256": "40fc3a55a0c91aa1f83ce753b45950b2dbebad7c2fb7d23c9e829416cae588c2"
+    },
+    "soil_2024": {
+      "path": "dl-v2data/soilconstdiv.",
+      "sha256": "3dfbb2759d6b7181bc395e475f481c96a4d6172d3bb4261c64c4183ea6a1190d"
+    },
+    "tmpcdv": {
+      "path": "dl-nclimdiv-current-20261207/tmpcdv",
+      "sha256": "75957044bd7676bdb647159952e2d632b00a6548b069fa72eb64784cdedebf11"
+    },
+    "zndxdv": {
+      "path": "dl-nclimdiv-current-20261207/zndxdv",
+      "sha256": "ad26da96451a563c5a6239d18a3b0f0685be65f8972d4c3978be86fa1333142a"
+    }
+  },
+  "latest_months": {
+    "classes": {
+      "-1": "incipient drought",
+      "-2": "mild drought",
+      "-3": "moderate drought",
+      "-4": "severe drought",
+      "-5": "extreme drought",
+      "0": "near normal",
+      "1": "incipient wet spell",
+      "2": "slightly wet",
+      "3": "moderately wet",
+      "4": "very wet",
+      "5": "extremely wet"
+    },
+    "last_month": "2026-11",
+    "pdsi": {
+      "class_changes": {
+        "after_rounding": {
+          "library_drier": 92,
+          "library_wetter": 42,
+          "same": 3
+        },
+        "as_computed": {
+          "library_drier": 92,
+          "library_wetter": 42,
+          "same": 3
+        }
+      },
+      "months": [
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "0102",
+          "library": -0.752127,
+          "month": "2026-09",
+          "published": 0.92
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "0102",
+          "library": -0.797466,
+          "month": "2026-10",
+          "published": 0.7
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 3
+          },
+          "division": "0107",
+          "library": -0.529633,
+          "month": "2026-07",
+          "published": 2.12
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 2
+          },
+          "division": "0107",
+          "library": -1.060998,
+          "month": "2026-08",
+          "published": 1.32
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "0107",
+          "library": -1.525532,
+          "month": "2026-09",
+          "published": 0.61
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "0107",
+          "library": -0.948291,
+          "month": "2026-10",
+          "published": 0.97
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "0108",
+          "library": -1.272421,
+          "month": "2026-08",
+          "published": 0.96
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -5
+          },
+          "division": "0505",
+          "library": 1.266046,
+          "month": "2026-09",
+          "published": -4.09
+        },
+        {
+          "class": {
+            "after_rounding": 5,
+            "as_computed": 5,
+            "published": -1
+          },
+          "division": "0505",
+          "library": 4.07845,
+          "month": "2026-10",
+          "published": -0.73
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -3
+          },
+          "division": "0801",
+          "library": 1.623092,
+          "month": "2026-05",
+          "published": -2.34
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -2
+          },
+          "division": "0801",
+          "library": 1.802751,
+          "month": "2026-06",
+          "published": -1.75
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -3
+          },
+          "division": "0801",
+          "library": 1.071743,
+          "month": "2026-07",
+          "published": -2.12
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -3
+          },
+          "division": "0801",
+          "library": 0.837681,
+          "month": "2026-08",
+          "published": -2.02
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": -3
+          },
+          "division": "0801",
+          "library": 0.141379,
+          "month": "2026-09",
+          "published": -2.42
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -1
+          },
+          "division": "0801",
+          "library": 1.711605,
+          "month": "2026-10",
+          "published": -0.59
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -4
+          },
+          "division": "0806",
+          "library": 0.833022,
+          "month": "2026-09",
+          "published": -3.05
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -3
+          },
+          "division": "0806",
+          "library": 0.841364,
+          "month": "2026-10",
+          "published": -2.64
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "1104",
+          "library": -0.32623,
+          "month": "2026-09",
+          "published": 1.61
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "1104",
+          "library": -0.889861,
+          "month": "2026-10",
+          "published": 0.84
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "1107",
+          "library": -0.006854,
+          "month": "2026-08",
+          "published": 1.74
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "1107",
+          "library": -0.871677,
+          "month": "2026-09",
+          "published": 0.7
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "1207",
+          "library": -0.137081,
+          "month": "2026-08",
+          "published": 1.41
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "1207",
+          "library": -0.692632,
+          "month": "2026-09",
+          "published": 0.69
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 3
+          },
+          "division": "1302",
+          "library": -0.452869,
+          "month": "2025-10",
+          "published": 2.03
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "1302",
+          "library": -0.444606,
+          "month": "2025-11",
+          "published": 1.78
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "1302",
+          "library": -0.468252,
+          "month": "2025-12",
+          "published": 1.53
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "1302",
+          "library": -0.311893,
+          "month": "2026-01",
+          "published": 1.48
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "1302",
+          "library": -0.44844,
+          "month": "2026-02",
+          "published": 1.16
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "1302",
+          "library": 0.222513,
+          "month": "2026-03",
+          "published": 1.26
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": 2
+          },
+          "division": "1302",
+          "library": 0.867025,
+          "month": "2026-04",
+          "published": 1.8
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "1302",
+          "library": -0.661426,
+          "month": "2026-05",
+          "published": 0.95
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -2
+          },
+          "division": "1307",
+          "library": 0.587176,
+          "month": "2026-05",
+          "published": -1.36
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -1
+          },
+          "division": "1307",
+          "library": 0.942388,
+          "month": "2026-06",
+          "published": -0.8
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -2
+          },
+          "division": "1307",
+          "library": 0.565866,
+          "month": "2026-07",
+          "published": -1.0
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -1
+          },
+          "division": "1307",
+          "library": 0.842761,
+          "month": "2026-08",
+          "published": -0.56
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -2
+          },
+          "division": "1404",
+          "library": 0.971481,
+          "month": "2026-09",
+          "published": -1.45
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 1
+          },
+          "division": "1406",
+          "library": -0.41867,
+          "month": "2026-08",
+          "published": 0.73
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 1
+          },
+          "division": "1406",
+          "library": -0.368127,
+          "month": "2026-09",
+          "published": 0.66
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 1
+          },
+          "division": "1406",
+          "library": -0.332889,
+          "month": "2026-10",
+          "published": 0.59
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -3
+          },
+          "division": "1407",
+          "library": 0.97489,
+          "month": "2026-09",
+          "published": -2.38
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -2
+          },
+          "division": "1407",
+          "library": 1.904547,
+          "month": "2026-10",
+          "published": -1.11
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "1605",
+          "library": -0.979004,
+          "month": "2026-08",
+          "published": 0.84
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "1606",
+          "library": -1.277512,
+          "month": "2026-08",
+          "published": 0.82
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "2001",
+          "library": -0.939654,
+          "month": "2026-06",
+          "published": 1.4
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "2001",
+          "library": -1.467312,
+          "month": "2026-07",
+          "published": 0.63
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 3
+          },
+          "division": "2002",
+          "library": -0.52574,
+          "month": "2026-06",
+          "published": 2.71
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 3
+          },
+          "division": "2002",
+          "library": -0.856731,
+          "month": "2026-07",
+          "published": 2.04
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 2
+          },
+          "division": "2002",
+          "library": -1.152172,
+          "month": "2026-08",
+          "published": 1.45
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 4
+          },
+          "division": "2003",
+          "library": -0.537153,
+          "month": "2026-08",
+          "published": 3.26
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 3
+          },
+          "division": "2003",
+          "library": -1.04208,
+          "month": "2026-09",
+          "published": 2.36
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 2
+          },
+          "division": "2003",
+          "library": -1.717634,
+          "month": "2026-10",
+          "published": 1.33
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 3
+          },
+          "division": "2004",
+          "library": -0.769748,
+          "month": "2026-09",
+          "published": 2.97
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 3
+          },
+          "division": "2004",
+          "library": -1.263024,
+          "month": "2026-10",
+          "published": 2.09
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 4
+          },
+          "division": "2005",
+          "library": -0.567578,
+          "month": "2026-05",
+          "published": 3.11
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 4
+          },
+          "division": "2005",
+          "library": -0.017785,
+          "month": "2026-06",
+          "published": 3.28
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 3
+          },
+          "division": "2005",
+          "library": -0.294853,
+          "month": "2026-07",
+          "published": 2.66
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 3
+          },
+          "division": "2005",
+          "library": -0.642261,
+          "month": "2026-08",
+          "published": 2.01
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "2005",
+          "library": -0.920471,
+          "month": "2026-09",
+          "published": 1.46
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "2005",
+          "library": -1.211132,
+          "month": "2026-10",
+          "published": 0.92
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 3
+          },
+          "division": "2006",
+          "library": -0.252645,
+          "month": "2026-06",
+          "published": 2.92
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 3
+          },
+          "division": "2006",
+          "library": -0.597868,
+          "month": "2026-07",
+          "published": 2.25
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 2
+          },
+          "division": "2006",
+          "library": -1.019049,
+          "month": "2026-08",
+          "published": 1.54
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "2006",
+          "library": -1.435052,
+          "month": "2026-09",
+          "published": 0.86
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": 3
+          },
+          "division": "2007",
+          "library": 0.767006,
+          "month": "2026-06",
+          "published": 2.55
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "2007",
+          "library": -0.304626,
+          "month": "2026-07",
+          "published": 1.98
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "2007",
+          "library": -0.437832,
+          "month": "2026-08",
+          "published": 1.61
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "2007",
+          "library": -1.194697,
+          "month": "2026-09",
+          "published": 0.64
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "2008",
+          "library": -0.212268,
+          "month": "2026-06",
+          "published": 1.66
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "2008",
+          "library": -0.578026,
+          "month": "2026-07",
+          "published": 1.1
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "2008",
+          "library": -0.663591,
+          "month": "2026-08",
+          "published": 0.84
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 1
+          },
+          "division": "2008",
+          "library": -0.460015,
+          "month": "2026-09",
+          "published": 0.89
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "2009",
+          "library": -0.601457,
+          "month": "2026-05",
+          "published": 1.6
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "2009",
+          "library": -0.273681,
+          "month": "2026-06",
+          "published": 1.7
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "2009",
+          "library": -0.571217,
+          "month": "2026-07",
+          "published": 1.2
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "2009",
+          "library": 0.029842,
+          "month": "2026-08",
+          "published": 1.11
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": 2
+          },
+          "division": "2009",
+          "library": 0.614609,
+          "month": "2026-09",
+          "published": 1.58
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 1
+          },
+          "division": "2009",
+          "library": -0.448748,
+          "month": "2026-10",
+          "published": 0.97
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 1
+          },
+          "division": "2010",
+          "library": -0.42876,
+          "month": "2026-06",
+          "published": 0.91
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 0
+          },
+          "division": "2104",
+          "library": 0.080055,
+          "month": "2026-10",
+          "published": 0.0
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 2
+          },
+          "division": "2209",
+          "library": -1.583357,
+          "month": "2026-08",
+          "published": 1.12
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 2
+          },
+          "division": "2210",
+          "library": -1.77315,
+          "month": "2026-08",
+          "published": 1.79
+        },
+        {
+          "class": {
+            "after_rounding": -3,
+            "as_computed": -3,
+            "published": 1
+          },
+          "division": "2210",
+          "library": -2.451937,
+          "month": "2026-09",
+          "published": 0.75
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "2303",
+          "library": -0.314699,
+          "month": "2026-08",
+          "published": 1.5
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "2303",
+          "library": -1.021374,
+          "month": "2026-09",
+          "published": 0.6
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": -3
+          },
+          "division": "2403",
+          "library": 0.130404,
+          "month": "2025-11",
+          "published": -2.42
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -2
+          },
+          "division": "2403",
+          "library": 0.840684,
+          "month": "2025-12",
+          "published": -1.45
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": -2
+          },
+          "division": "2403",
+          "library": -0.494748,
+          "month": "2026-01",
+          "published": -1.79
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": -2
+          },
+          "division": "2403",
+          "library": -0.811923,
+          "month": "2026-02",
+          "published": -1.98
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": -2
+          },
+          "division": "2403",
+          "library": -0.668306,
+          "month": "2026-03",
+          "published": -1.71
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": -2
+          },
+          "division": "2403",
+          "library": -0.617263,
+          "month": "2026-04",
+          "published": -1.55
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": -2
+          },
+          "division": "2403",
+          "library": -0.760972,
+          "month": "2026-05",
+          "published": -1.6
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -2
+          },
+          "division": "2506",
+          "library": 0.562769,
+          "month": "2026-08",
+          "published": -1.03
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": -2
+          },
+          "division": "2509",
+          "library": 0.316778,
+          "month": "2026-07",
+          "published": -1.94
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": -2
+          },
+          "division": "2509",
+          "library": 0.246886,
+          "month": "2026-08",
+          "published": -1.78
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -1
+          },
+          "division": "2509",
+          "library": 1.005367,
+          "month": "2026-09",
+          "published": -0.81
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "3001",
+          "library": -0.01463,
+          "month": "2026-07",
+          "published": 1.63
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "3001",
+          "library": -0.182727,
+          "month": "2026-08",
+          "published": 1.29
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "3001",
+          "library": -0.073276,
+          "month": "2026-09",
+          "published": 1.25
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "3002",
+          "library": -0.522921,
+          "month": "2026-10",
+          "published": 0.57
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 0
+          },
+          "division": "3003",
+          "library": -0.391776,
+          "month": "2026-08",
+          "published": 0.0
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -3
+          },
+          "division": "3004",
+          "library": 0.896196,
+          "month": "2026-07",
+          "published": -2.86
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -2
+          },
+          "division": "3004",
+          "library": 1.576112,
+          "month": "2026-08",
+          "published": -1.79
+        },
+        {
+          "class": {
+            "after_rounding": 3,
+            "as_computed": 3,
+            "published": -1
+          },
+          "division": "3004",
+          "library": 2.34394,
+          "month": "2026-09",
+          "published": -0.68
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -1
+          },
+          "division": "3004",
+          "library": 1.816593,
+          "month": "2026-10",
+          "published": -0.89
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 0
+          },
+          "division": "3006",
+          "library": -0.377073,
+          "month": "2026-09",
+          "published": 0.0
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "3010",
+          "library": -0.462133,
+          "month": "2026-08",
+          "published": 1.65
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "3010",
+          "library": -0.160331,
+          "month": "2026-09",
+          "published": 1.74
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "3010",
+          "library": -0.921575,
+          "month": "2026-10",
+          "published": 0.78
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "3204",
+          "library": 0.165215,
+          "month": "2026-02",
+          "published": 1.24
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 1
+          },
+          "division": "3204",
+          "library": -0.421526,
+          "month": "2026-03",
+          "published": 0.69
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -1
+          },
+          "division": "3804",
+          "library": 0.96015,
+          "month": "2025-06",
+          "published": -0.94
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -2
+          },
+          "division": "3804",
+          "library": 0.636193,
+          "month": "2025-07",
+          "published": -1.06
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": -5
+          },
+          "division": "4202",
+          "library": 0.488034,
+          "month": "2026-09",
+          "published": -4.77
+        },
+        {
+          "class": {
+            "after_rounding": 3,
+            "as_computed": 3,
+            "published": -3
+          },
+          "division": "4202",
+          "library": 2.652336,
+          "month": "2026-10",
+          "published": -2.07
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "4301",
+          "library": -0.9162,
+          "month": "2026-08",
+          "published": 0.64
+        },
+        {
+          "class": {
+            "after_rounding": 2,
+            "as_computed": 2,
+            "published": -1
+          },
+          "division": "4601",
+          "library": 1.003435,
+          "month": "2026-06",
+          "published": -0.97
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -1
+          },
+          "division": "4601",
+          "library": 0.848121,
+          "month": "2026-07",
+          "published": -0.92
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "4702",
+          "library": -0.821282,
+          "month": "2026-06",
+          "published": 1.22
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 3
+          },
+          "division": "4703",
+          "library": -0.289866,
+          "month": "2026-06",
+          "published": 2.31
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "4703",
+          "library": -0.779142,
+          "month": "2026-07",
+          "published": 1.55
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 3
+          },
+          "division": "4705",
+          "library": -0.644934,
+          "month": "2026-05",
+          "published": 2.18
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "4705",
+          "library": -0.740364,
+          "month": "2026-06",
+          "published": 1.8
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 2
+          },
+          "division": "4705",
+          "library": -1.137396,
+          "month": "2026-07",
+          "published": 1.14
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "4705",
+          "library": -1.213554,
+          "month": "2026-08",
+          "published": 0.83
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "4705",
+          "library": -0.517642,
+          "month": "2026-09",
+          "published": 1.31
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 1
+          },
+          "division": "4705",
+          "library": -0.868325,
+          "month": "2026-10",
+          "published": 0.77
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 3
+          },
+          "division": "4706",
+          "library": -0.542966,
+          "month": "2026-05",
+          "published": 2.31
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "4706",
+          "library": -0.657474,
+          "month": "2026-06",
+          "published": 1.9
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "4706",
+          "library": -0.677657,
+          "month": "2026-07",
+          "published": 1.62
+        },
+        {
+          "class": {
+            "after_rounding": -2,
+            "as_computed": -2,
+            "published": 1
+          },
+          "division": "4706",
+          "library": -1.281163,
+          "month": "2026-08",
+          "published": 0.78
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 2
+          },
+          "division": "4706",
+          "library": -0.278885,
+          "month": "2026-09",
+          "published": 1.57
+        },
+        {
+          "class": {
+            "after_rounding": -1,
+            "as_computed": -1,
+            "published": 2
+          },
+          "division": "4706",
+          "library": -0.520607,
+          "month": "2026-10",
+          "published": 1.14
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 1
+          },
+          "division": "4708",
+          "library": -0.168359,
+          "month": "2026-10",
+          "published": 0.78
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": -3
+          },
+          "division": "4802",
+          "library": -0.024839,
+          "month": "2026-07",
+          "published": -2.31
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": -2
+          },
+          "division": "4802",
+          "library": 0.269475,
+          "month": "2026-08",
+          "published": -1.8
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": -2
+          },
+          "division": "4802",
+          "library": 0.304835,
+          "month": "2026-09",
+          "published": -1.55
+        },
+        {
+          "class": {
+            "after_rounding": 1,
+            "as_computed": 1,
+            "published": -1
+          },
+          "division": "4802",
+          "library": 0.912932,
+          "month": "2026-10",
+          "published": -0.75
+        }
+      ]
+    },
+    "phdi": {
+      "class_changes": {
+        "after_rounding": {
+          "library_drier": 0,
+          "library_wetter": 0,
+          "same": 3
+        },
+        "as_computed": {
+          "library_drier": 0,
+          "library_wetter": 0,
+          "same": 3
+        }
+      },
+      "months": [
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 0
+          },
+          "division": "2104",
+          "library": 0.080055,
+          "month": "2026-10",
+          "published": 0.0
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 0
+          },
+          "division": "3003",
+          "library": -0.391776,
+          "month": "2026-08",
+          "published": 0.0
+        },
+        {
+          "class": {
+            "after_rounding": 0,
+            "as_computed": 0,
+            "published": 0
+          },
+          "division": "3006",
+          "library": -0.377073,
+          "month": "2026-09",
+          "published": 0.0
+        }
+      ]
+    }
+  },
+  "library": {
+    "backend": "python",
+    "commit": "e27bcd9a876d152bc6275bd92c6f976d0b40edc4",
+    "source_sha256": "32dc76c8284a5716671a69a81e10c50098b113460864a7893ca8ce8a7b2fae1f",
+    "tag": "v3.4.1"
+  },
+  "schema_version": 1
+}

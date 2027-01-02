@@ -1660,6 +1660,20 @@ def test_docker_uses_newest_wheel_covered_python() -> None:
     assert set(base_versions) == {NEWEST_WHEEL_COVERED_PYTHON}
 
 
+def test_docker_builder_copies_the_build_hook() -> None:
+    """The image builds the package itself, so it needs the build hook that pyproject.toml names."""
+    hook = _read_toml(Path("pyproject.toml"))["tool"]["hatch"]["build"]["hooks"]["custom"].get("path", "hatch_build.py")
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8").replace("\\\n", " ")  # join continued lines
+    before_sync, sync, _ = dockerfile.partition("RUN uv sync")
+    assert sync, "Dockerfile no longer installs the package with uv sync"
+    # COPY --from takes files from another image, not from this repository
+    copies = [line.split()[1:] for line in before_sync.splitlines() if re.match(r"COPY (?!.*--from=)", line)]
+    destinations = {source: destination for *sources, destination in copies for source in sources}
+    assert destinations.get(hook) == destinations["pyproject.toml"], (
+        f"Dockerfile must copy {hook} next to pyproject.toml before uv sync"
+    )
+
+
 def test_front_page_python_support_matches_classifiers() -> None:
     """README support range and front-page badges must match metadata."""
     versions = _declared_python_versions()

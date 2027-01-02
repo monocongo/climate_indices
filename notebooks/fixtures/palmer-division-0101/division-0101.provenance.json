@@ -1,0 +1,56 @@
+{
+  "constants": {
+    "heat_index_exponent_b": 1.6432,
+    "heat_index_h": 72.7011,
+    "minus_tangent_of_latitude": -0.6899,
+    "note": "The available water capacity that pdsi() takes is the under layer's plus 1 inch for the surface.",
+    "source": {
+      "citation": "NOAA NCEI, soilconstdiv., dated 2024-01-22",
+      "license": "NCEI states no licence for this file",
+      "retrieved": "2026-12-23",
+      "sha256": "3dfbb2759d6b7181bc395e475f481c96a4d6172d3bb4261c64c4183ea6a1190d",
+      "url": "https://web.archive.org/web/20250803222745id_/https://www.ncei.noaa.gov/pub/data/cirs/software/palmer/soilconstdiv."
+    },
+    "under_layer_capacity_inches": 5.0
+  },
+  "division": "0101",
+  "environment": {
+    "git_commit": "6fa904cd6a514571874c42af04548e7c3043e207",
+    "git_dirty": false,
+    "numpy": "2.4.6",
+    "pandas": "3.1.2",
+    "platform": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+    "python": "3.14.7",
+    "scipy": "1.17.1",
+    "uv_lock_sha256": "acb3d82a0ae0decb7e5a3f02bfa06e7e8db39692a997c3e542bb56d7f04e8c50"
+  },
+  "file": "division-0101.csv",
+  "first_month": "1895-01",
+  "last_month": "2026-11",
+  "months": 1583,
+  "schema_version": 1,
+  "sha256": "954fa7813bddd7ccbd1bccf71351c75c8b0e6bbdb8174ddcce37f5a429f06b1a",
+  "source": {
+    "citation": "NOAA NCEI, nClimDiv monthly divisional files v1.0.0, stamped 2026-12-07",
+    "doi": "10.7289/V5M32STR",
+    "license": "US Government work, public domain",
+    "retrieved": "2026-12-23",
+    "sha256": {
+      "pcpndv": "f8fb6e1026d12b9c7f0cf58f29adeb16107322f665b7b204fe2d039448a4f70b",
+      "pdsidv": "231af2020a242f503b49459016d6e6300ba4cb35e69b827931bdc4751d4a8519",
+      "phdidv": "ebbb07f06c1a0cab28c2abd724ec3da3e5243a293a2c26690f220ae9448d4a8b",
+      "pmdidv": "873dbac93b077ec1c842821cfa2ac50877be1b4adc6313b8cc66a5d5ac5b5d54",
+      "tmpcdv": "75957044bd7676bdb647159952e2d632b00a6548b069fa72eb64784cdedebf11",
+      "zndxdv": "ad26da96451a563c5a6239d18a3b0f0685be65f8972d4c3978be86fa1333142a"
+    },
+    "url": "https://www.ncei.noaa.gov/monitoring-content/data/us/climdiv/monthly/current/"
+  },
+  "units": {
+    "pdsi": "dimensionless, as published",
+    "phdi": "dimensionless, as published",
+    "pmdi": "dimensionless, as published",
+    "precipitation": "inches, monthly total",
+    "temperature": "degrees Fahrenheit, monthly mean",
+    "z": "dimensionless, as published"
+  }
+}

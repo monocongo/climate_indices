@@ -51,29 +51,30 @@ def import_native() -> ModuleType:
 
 @contextmanager
 def preserved_logging_state() -> Iterator[None]:
-    """Restore structlog, the root logger and logging_config's flags after a test reconfigures them.
+    """Restore structlog, the root logger, the logger class and logging_config's flags after a test reconfigures them.
 
-    A fixture that resets logging (``_reset_logging_for_testing``) leaves structlog on
-    its defaults, which print instead of reaching stdlib logging. A module-level
-    logger first used after that, in a later test on the same worker, then never
-    reaches ``caplog``.
+    Keep explicit configuration in one test from affecting the next.
     """
     root = logging.getLogger()
+    was_configured = structlog.is_configured()
     config = structlog.get_config()
-    configured = logging_config._LOGGING_CONFIGURED
-    explicitly_configured = logging_config._LOGGING_EXPLICITLY_CONFIGURED
+    explicit_config = logging_config._EXPLICIT_CONFIG
     explicit_config_owner = logging_config._EXPLICIT_CONFIG_OWNER
     handlers = root.handlers[:]
     level = root.level
+    logger_class = logging.getLoggerClass()
     try:
         yield
     finally:
-        structlog.configure(**config)
-        logging_config._LOGGING_CONFIGURED = configured
-        logging_config._LOGGING_EXPLICITLY_CONFIGURED = explicitly_configured
+        if was_configured:
+            structlog.configure(**config)
+        else:
+            structlog.reset_defaults()
+        logging_config._EXPLICIT_CONFIG = explicit_config
         logging_config._EXPLICIT_CONFIG_OWNER = explicit_config_owner
         root.handlers = handlers
         root.setLevel(level)
+        logging.setLoggerClass(logger_class)
 
 
 @pytest.fixture

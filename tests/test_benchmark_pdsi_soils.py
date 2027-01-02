@@ -11,6 +11,7 @@ import pytest
 import xarray as xr
 
 from climate_indices.aws_ingest import AwsIngestError
+from tests import conftest
 
 
 @pytest.fixture
@@ -22,7 +23,8 @@ def soil_benchmark(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, spec.name, module)
     spec.loader.exec_module(module)
-    return module
+    with conftest.preserved_logging_state():  # main() configures logging
+        yield module
 
 
 def _args(tmp_path):

@@ -10,6 +10,7 @@
 | NCEI's two programs on the same inputs | `ncei_programs.py` | `results/ncei-programs.json` |
 | Calibration period alone | `calibration.py` | `results/calibration.json` |
 | Causes of the `JonKing93/pdsi` difference | `intercomparison/studies/palmer-jonking93-variants/variants.py` | `results/variants.json` |
+| Constants and calendar apart, latest months by class, extract of one division ([section 7](#7-post-hoc-additions-2026-12-31)) | `posthoc.py` | `results/posthoc-v3.4.1.json` |
 
 ## 1. Question and answer
 
@@ -117,3 +118,60 @@ Amendment of 2026-12-26. The four studies were run again at the release tag `v3.
 The inputs are the same archived files, with the digests of section 3: the nClimDiv files stamped 2026-12-07, and the constants files and programs. NCEI's `procdate.txt` still gave that date on the day of the rerun. NCEI replaces the nClimDiv files every month, and this study stays on this release.
 
 The rerun shows that a released version gives the recorded numbers. It adds no evidence about the agreement itself. The new records are beside the originals, with `-v3.4.1` in their names; the paper reads the originals. The commands are in the [command sheet](reproducibility.md#all-palmer-studies-at-one-release-tag).
+
+## 7. Post hoc additions, 2026-12-31
+
+Amendment of 2026-12-31, for [#2049](https://github.com/monocongo/climate_indices/issues/2049). It adds two results and a data extract, and changes no earlier number. The run used the source of `v3.4.1`, a clean tree, and the platform named at the top.
+
+**Known before the run.** Two rows of the table in 7.1 are in section 4.1: 1998 constants with 29 days, and 2024 constants with 28 days. While the work was planned, the months that the second of these resolves and adds, and all numbers of the check row, were computed once. The other two rows and the classes in 7.2 were not. The script was committed before the recorded run.
+
+### 7.1 Constants and calendar, one at a time
+
+The second row of the table in section 4.1 changes two things: the heat-index constants, and the length of February 1900, which has 29 days in `pdi.f` and 28 in the calendar. Here each changes alone. PDSI against the product, 1895-2022, on the registered temperature and precipitation:
+
+| Constants | February 1900 | Months over 0.05 | Months over 1 | Largest difference | Median division MAE | Resolved | New |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1998 (registered) | 29 days | 72,674 | 3,536 | 7.63 | 0.0330 | | |
+| 1998 | 28 days | 72,662 | 3,536 | 7.63 | 0.0330 | 16 | 4 |
+| 2024 | 29 days | 904 | 524 | 6.02 | 0.0030 | 71,820 | 50 |
+| 2024 | 28 days | 904 | 524 | 6.02 | 0.0030 | 71,820 | 50 |
+| *Check:* 1998, PE from the formula | 29 days | 72,661 | 3,535 | 7.63 | 0.0330 | 14 | 1 |
+
+*Resolved* counts the months over 0.05 in the registered row that are not over it in this one, and *new* the reverse. The limit has an allowance of 1e-9 for the binary representation of two-decimal values, as in the earlier tables.
+
+- The constants make the difference. The rows with the 2024 constants resolve 98.8% of the registered months over 0.05 with either calendar. Of the 904 months left, 854 were over 0.05 before and 50 are new. These rows take their PE from the formula, as the check row does. Between the check row and the row with 2024 constants and 29 days only the constants change: 71,807 of 72,661 months are resolved, also 98.8%, and 50 are new.
+- The calendar matters little. With the 1998 constants it moves 20 months across 0.05, all in 1900 and 1901. With the 2024 constants it moves none: the two rows have the same 904 months. The months over 0.0051 fall from 5,548 to 5,086.
+- The first two rows use the registered PE. The one with 28 days scales February 1900 by 28/29 and leaves every other month as it was.
+- The check row takes the 1998 PE from the formula in place of the registered series. The two differ by up to about 0.00001 inches, and that alone moves 15 months across 0.05, against 20 for the calendar. The two effects are therefore kept apart.
+
+`results/constants-calendar-months-v3.4.1.npz` marks the months over 0.05 of every row, by division and month.
+
+### 7.2 The latest months, by class
+
+To November 2026, 137 of the 8,256 PDSI division-months in the last 24 months (1.7%) differ from the product by more than 0.05, 128 of them by more than 1. They lie in 50 divisions, from June 2025 to October 2026. Section 4.2 gives the cause. The record lists each month with both values and both classes. A value on a class boundary belongs to the class farther from zero. The shares of equal classes in `matched.json` follow the registered comparison, which puts a value on a positive boundary in the class nearer to zero.
+
+| Index | Months | Library's class is drier | Library's class is wetter | Same class |
+| --- | --- | --- | --- | --- |
+| PDSI | 137 | 92 | 42 | 3 |
+| PHDI | 3 | 0 | 0 | 3 |
+
+- The counts are the same for the library's value as computed and rounded to two decimals.
+- In 84 of the 137 PDSI months one value is in a dry class and the other in a wet one.
+- The three PHDI months are near normal in both.
+
+### 7.3 Extract for the companion notebook
+
+`results/division-0101.csv` has the monthly temperature, precipitation, PDSI, PHDI, PMDI and Z-Index of division 0101 from the nClimDiv files of section 3, January 1895 to November 2026 (1,583 months), with the two decimals that NCEI publishes. `results/division-0101.provenance.json` has the source, the retrieval date and the digests. The nClimDiv files are a US Government work in the public domain.
+
+The provenance file also has the four constants of the division from `soilconstdiv.`, with their own source and digest. NCEI states no licence for that file. The maintainer decided on 2026-12-31 to store these four numbers; the file itself stays out of the repository, as section 3 says.
+
+### 7.4 Command
+
+From the root of a clean checkout, with `NCEI` the directory of the input files and `RUN` a new directory outside the checkout, both as absolute paths:
+
+```bash
+mkdir -p "$RUN/tag" && git archive v3.4.1 src | tar -x -C "$RUN/tag"
+PYTHONPATH="$RUN/tag/src" .venv/bin/python intercomparison/studies/palmer-matched-inputs/posthoc.py --inputs "$NCEI" --results "$RUN/results"
+```
+
+The script compares the digest of the library's Python source with that of the tag and refuses any other. It also refuses a results directory that exists or that is inside the checkout, so each run needs a new one. A run that fails before it has written both records removes the directory it made, so that no series stays without the record that describes it. It checks the digests of the input files before and after it reads them. Two runs gave identical files.

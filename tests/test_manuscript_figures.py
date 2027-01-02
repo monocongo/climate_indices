@@ -86,6 +86,7 @@ def test_every_output_renders_byte_identically_twice(built: Path, tmp_path: Path
         "figures/figure5-performance-grid.pdf",
         "figures/figure-conus-drought-month.pdf",
         "figures/figure-conus-division-difference.pdf",
+        "figures/figure-division-0101-divergence.pdf",
     } <= {path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.pdf")}
     assert {"tables/table6-parity.tex", "tables/table7-performance.tex"} <= {
         path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.tex")
@@ -999,6 +1000,7 @@ def test_reproducibility_names_the_digest_of_each_output_it_cites() -> None:
     assert sorted(name for name, _ in cited) == [
         "figures/figure-conus-division-difference.pdf",
         "figures/figure-conus-drought-month.pdf",
+        "figures/figure-division-0101-divergence.pdf",
         "figures/figure4-divergence-rate.pdf",
         "figures/figure5-performance-grid.pdf",
         "tables/table6-parity.tex",
@@ -1008,6 +1010,21 @@ def test_reproducibility_names_the_digest_of_each_output_it_cites() -> None:
         assert hashlib.sha256((make.OUT / name).read_bytes()).hexdigest() == digest, name
 
 
+def _expected_categories() -> dict[str, Any]:
+    """The derived entries of the post hoc category study, from ``categories.json``."""
+    record = _store("intercomparison/studies/palmer-recursion-categories/results/categories.json")
+    ranked = sorted((row["share"], d) for d, row in record["category_changes"]["by_division"].items())
+    matrix = record["category_matrix"]["months"]
+    return {
+        "categories-over-one-class": sum(
+            n for i, row in enumerate(matrix) for j, n in enumerate(row) if abs(i - j) > 1
+        ),
+        "categories-share-median": statistics.median(share for share, _ in ranked),
+        "categories-share-min-division": ranked[0][1],
+        "categories-share-max-division": ranked[-1][1],
+    }
+
+
 def test_derived_entries_are_recomputed_independently_from_the_stores(built: Path) -> None:
     """Every derived ledger entry has an expected value computed here from the stores, by other code than the modules'."""
     derived = {
@@ -1015,7 +1032,7 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
         for key, entry in _entries(built).items()
         if "derived" in entry and not key.endswith("-short")  # test_prose_entries_round_the_stored_values
     }
-    expected = _expected_divergence() | _expected_parity() | _expected_performance()
+    expected = _expected_divergence() | _expected_parity() | _expected_performance() | _expected_categories()
     fidelity = _store("intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json")
     isolation = _store("intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json")
     published = isolation["as_published"]["pdsi_within_0.05_of_nclimdiv_where_they_differ"]
@@ -1995,6 +2012,82 @@ def test_calibration_and_category_shares_print_the_numbers_of_the_reports(built:
     assert text["agree-library-python-pdsi--nclimdiv-pdsi-same-min"] == "80.5"
     assert [text[f"matched-extension-{index}"] for index in ("pdsi", "phdi")] == ["185", "20"]
     assert text["matched-rounding-pdsi"] == "36"
+
+
+CATEGORIES = "intercomparison/studies/palmer-recursion-categories/results/categories.json"
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "match"),
+    [
+        (("harness", "git_dirty"), True, "uncommitted"),
+        (("traces", "0101", "months"), [], "months 288 to 309"),
+        (("traces", "0101", "month_before", "index"), 286, "the month before division 0101's series"),
+        (("traces", "0101", "wells_alone_establishes"), ["1919-03"], "not those of the report"),
+        (("traces", "0101", "same_pdsi_again"), "1920-08", "between the stored marks"),
+        (("traces", "0501", "first_different_state"), r"\input{x}-10", "where a month is expected"),
+        (("traces", "0501", "first_different_state"), "\u0661\u0669\u0661\u0665-10", "where a month is expected"),
+    ],
+)
+def test_division_0101_figure_refuses_a_record_whose_marks_do_not_follow(
+    path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    ledger = pipeline.Ledger()
+    _spoil(store=ledger.json(pipeline.ROOT / CATEGORIES, pipeline.STUDY_CATEGORIES), path=path, value=value)
+    module = importlib.import_module("m2_fig_division_0101_divergence")
+    with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
+
+
+@pytest.mark.parametrize(
+    ("row", "side", "x3"),
+    [
+        (2, "pdi", 1.0),  # both recursions hold a spell in March 1919
+        (1, "wells", 0.6),  # the wet spell of March 1919 began the month before
+        (None, "wells", -0.6),  # the dry spell of January 1919 began before the series
+    ],
+)
+def test_division_0101_figure_refuses_a_mark_that_is_not_a_new_wells_spell(
+    row: int | None, side: str, x3: float, tmp_path: Path
+) -> None:
+    ledger = pipeline.Ledger()
+    series = ledger.json(pipeline.ROOT / CATEGORIES, pipeline.STUDY_CATEGORIES)["traces"]["0101"]
+    (series["month_before"] if row is None else series["months"][row])[side]["x3"] = x3
+    module = importlib.import_module("m2_fig_division_0101_divergence")
+    with pytest.raises(SystemExit, match="alone establish a new spell"):
+        module.render(tmp_path, ledger)
+
+
+def test_division_0101_figure_draws_the_stored_series_and_marks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    top, bottom = _drawn("m2_fig_division_0101_divergence", tmp_path=tmp_path, monkeypatch=monkeypatch).axes
+    rows = _store(CATEGORIES)["traces"]["0101"]["months"]
+    assert [patch.get_height() for patch in top.patches] == [row["z"] for row in rows]
+    for line, side in zip(bottom.lines, ("pdi", "wells"), strict=False):
+        assert list(line.get_ydata()) == [row[side]["pdsi"] for row in rows]
+    assert [text.get_text() for text in bottom.texts] == ["E", "E", "PDSI equal again"]
+    assert [text.xy[0] for text in bottom.texts[:2]] == [0, 2]  # January and March 1919
+
+
+def test_recursion_categories_print_the_numbers_of_the_report(built: Path) -> None:
+    text = {key: entry["text"] for key, entry in _entries(built).items() if key.startswith("categories-")}
+    assert [text[f"categories-{k}"] for k in ("over-0.005", "over-0.05", "over-one-class")] == [
+        "30,824",
+        "25,228",
+        "867",
+    ]
+    assert [text[f"categories-established-{k}"] for k in ("changed", "share")] == ["933", "0.38"]
+    assert [text[f"categories-share-{k}"] for k in ("min", "median", "max")] == ["0.065", "1.8", "5.6"]
+    assert [text[f"categories-{rule}-episodes-removed"] for rule in ("e", "a", "c", "t", "tol")] == [
+        "3,422",
+        "164",
+        "21",
+        "0",
+        "0",
+    ]
+    assert text["categories-0101-x3-1919-03"] == "0.704"
+    assert text["categories-0101-same-pdsi-again"] == "September 1920"
 
 
 CALIBRATION = "intercomparison/studies/palmer-matched-inputs/results/calibration.json"
