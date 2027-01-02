@@ -346,21 +346,21 @@ class PoolExecutor:
 
     def map(self, worker: Callable[[WorkItem], None], items: Sequence[WorkItem]) -> None:
         policy, handler = _worker_error_state()
-        max_workers = min(self._processes, _MAX_WINDOWS_WORKERS) if sys.platform == "win32" else self._processes
         earlier_children = set(multiprocessing.active_children())
         with ProcessPoolExecutor(
-            max_workers=max_workers,
+            max_workers=self._processes,
             initializer=_initialize_worker,
             initargs=(self._store, policy, handler, logging_config._worker_configuration()),
         ) as pool:
             try:
                 list(pool.map(worker, items))
-            except BaseException:
-                # leaving the pool waits for its workers to finish, and a pool that
-                # could not start all of them never tells the others to stop
+            finally:
+                # do not wait for the workers to end by themselves: after an error they
+                # still compute their chunks, otherwise their interpreters take time to
+                # shut down, and a pool that could not start all of them never tells
+                # the others to stop
                 for process in set(multiprocessing.active_children()) - earlier_children:
                     process.terminate()
-                raise
 
 
 class Transport:
@@ -371,6 +371,8 @@ class Transport:
         # a one-CPU host's default all-but-one count is zero, which would make
         # _partition divide by zero rather than run the single process
         self.processes = max(1, processes)
+        if sys.platform == "win32":
+            self.processes = min(self.processes, _MAX_WINDOWS_WORKERS)
 
     def copy_in(
         self,

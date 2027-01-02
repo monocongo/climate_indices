@@ -12,7 +12,6 @@ import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing.process import BaseProcess
-from unittest import mock
 
 import numpy as np
 import pytest
@@ -299,6 +298,24 @@ def test_pool_leaves_no_worker_when_another_cannot_start(monkeypatch, start_meth
             worker.kill()
 
 
+def test_pool_ends_its_workers_once_the_results_are_in(monkeypatch):
+    """Waiting for the interpreter of each worker to shut down by itself would make every run slower."""
+    started = []
+    start = BaseProcess.start
+
+    def start_and_record(process):
+        start(process)
+        started.append(process)
+
+    monkeypatch.setattr(BaseProcess, "start", start_and_record)
+
+    _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2).map(_ignore, [0, 1])
+
+    # a worker that shut down by itself has exit code 0
+    assert started
+    assert all(worker.exitcode not in (None, 0) for worker in started)
+
+
 _KILLED_PARENT_SCRIPT = """
 import time
 
@@ -333,15 +350,11 @@ def test_workers_end_with_a_killed_parent(tmp_path):
 
 
 @pytest.mark.parametrize(("platform", "expected"), [("win32", 61), ("linux", 100)])
-def test_pool_size_stays_within_the_windows_limit(monkeypatch, platform, expected):
-    """Windows cannot wait on more than 61 workers, and ProcessPoolExecutor refuses a larger pool there."""
-    executor = mock.MagicMock()
-    monkeypatch.setattr(_cli_transport, "ProcessPoolExecutor", executor)
+def test_transport_stays_within_the_windows_limit(monkeypatch, platform, expected):
+    """ProcessPoolExecutor refuses more than 61 workers on Windows, which a large machine would ask for."""
     monkeypatch.setattr(sys, "platform", platform)
 
-    _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 100).map(_ignore, [])
-
-    assert executor.call_args.kwargs["max_workers"] == expected
+    assert _cli_transport.Transport(100).processes == expected
 
 
 def test_worker_configuration_is_empty_before_configure_logging():
