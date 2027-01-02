@@ -1,4 +1,4 @@
-% budget: 763
+% budget: 764
 % Sources: docs/research/reference-papers/literature.md (Manuscript 2), docs/research/reference-papers/portfolio.md (working claim). Wells et al. (2004), pp. 2337 and 2347, and the abstract of Alley (1984) for the sensitivity to later months.
 % History of the library: first public commit cccf6ff9 (2017-06-13), README at 37835708 (2017-12-27). Irving (2016) is cited once, for the state of the field.
 % ledger-allow: 0.011 2017 2018 2347 3.4
@@ -24,7 +24,7 @@ The sensitivity to such choices is known.
 \citet{jacobi2013} checked a MATLAB tool against the Fortran program of the National Climatic Data Center (NCDC, now part of NCEI) and named two causes of disagreement, but reported only their combined effect, for five divisions.
 The manual of the Wells program \citep{wells2003} reports agreement with the NCDC Fortran within 0.011 once its bugs are replicated, and names other causes without counting them.
 Other studies compare forms of the index or supply datasets \citep{dai2011,vanderschrier2013}.
-We add a controlled comparison across a national product: two sets of recursion rules run on the same moisture anomalies in every division, with each disagreement attributed to the rules that cause it.
+We add a controlled comparison across a national product: two sets of recursion rules run on the same moisture anomalies in every division, with the rules that are necessary in each episode of disagreement.
 
 NCEI made this study possible by publishing a Fortran program, \texttt{pdi.f}, and we thank the Center for it. The file is a public version, not a copy of the program that NCEI runs internally (Section~\ref{sec:provenance}).
 The open-source library \texttt{climate\_indices} grew out of work to rewrite operational drought-index programs.

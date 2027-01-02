@@ -1,4 +1,4 @@
-% budget: 865
+% budget: 869
 % Sources: docs/architecture.md (optional Rust backend), docs/adr/0030-palmer-end-of-record-flush.md, docs/research/reference-papers/palmer-worked-examples.md, palmer-matched-inputs.md (section 4.2), pdi-f-fidelity.md, palmer-rust-parity.md ("Thresholds").
 % ledger-allow: 1 3.3 3.4 1e-10 0.0 -0.0 0.01 0.05 0030 2022
 \section{Implementation}\label{sec:implementation}
@@ -57,7 +57,7 @@ An index from the xarray interface or the command line carries a provenance reco
 Table~\ref{tab:provenance} shows a saved one.
 The library always writes the upper part. It states whether the Rust extension was available, not which kernel ran.
 The lower part is there only if the user supplies it, and the library does not check it against the data.
-With a checksum or DOI, a change of input such as the constants file of Section~\ref{sec:validation} is visible in the dataset itself.
+With a checksum, or a DOI of one version, a change of input such as the constants file of Section~\ref{sec:validation} is visible in the dataset itself.
 On the command line of release 3.4.1, two things that a user supplies do not reach the record: the labels that \texttt{with\_source} adds to an input, and the global attributes of the second input file.
 
 \begin{table}[htbp]

@@ -93,7 +93,7 @@ The study records span multiple revisions. Do not attribute all results to one r
 
 #### Model versions, tools and services for Paper B
 
-The paper refers to this list. It was part of the text approved on 2026-12-29. Kimi K3.2 Flash is new; the multi-review notes on pull requests since then name it.
+The paper refers to this list. Before [#2115](https://github.com/monocongo/climate_indices/issues/2115) it was part of the paper's text, approved on 2026-12-29. Kimi K3.2 Flash is new; the multi-review notes on pull requests since then name it. The list in this place, with that addition, needs the maintainer's approval.
 Project session logs and pull-request review notes since November 2026 record these models:
 
 | Provider | Models | Used in |
