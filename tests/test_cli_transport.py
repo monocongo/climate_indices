@@ -245,11 +245,13 @@ def _run_program(tmp_path, source):
         output, errors = program.communicate(timeout=60)
     finally:
         if sys.platform == "win32":
-            program.kill()
+            # kill() would end the program only; /T also ends the processes it started
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(program.pid)], capture_output=True, check=False)
         else:
             # the program and whatever it started; nothing is left of them when the test passes
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(program.pid, signal.SIGKILL)
+        program.wait(timeout=10)
     return program.returncode, output, errors
 
 
