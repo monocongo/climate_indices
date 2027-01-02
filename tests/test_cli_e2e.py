@@ -184,6 +184,52 @@ def test_pack_flag_is_opt_in_and_packs_spi_to_int16(tmp_path, precips_mm_monthly
         }
 
 
+@pytest.mark.parametrize("compression", ["zstd", "szip", "blosc_lz4"])
+@pytest.mark.parametrize(
+    ("option", "h5py_imports"),
+    [
+        ([], True),
+        (["--pack"], True),
+        (["--pack"], False),
+        (["--chunksizes", "input"], True),
+        (["--chunksizes", "input"], False),
+    ],
+    ids=["none", "pack", "pack-no-h5py", "chunksizes", "chunksizes-no-h5py"],
+)
+def test_a_compressed_time_coordinate_of_the_input_does_not_stop_the_write(
+    tmp_path, monkeypatch, precips_mm_monthly, option, compression, h5py_imports
+):
+    """The output inherits the input's filter, which the output writer may not support (#2054)."""
+    netcdf4 = pytest.importorskip("netCDF4")
+    if h5py_imports:
+        pytest.importorskip("h5py")
+    else:
+        # as on Python 3.15, where the installed writer is netCDF4
+        monkeypatch.setattr("climate_indices.__main__.hdf5_engine", lambda: "netcdf4")
+        monkeypatch.setattr("climate_indices._cli_output.hdf5_engine", lambda: "netcdf4")
+    filter_name = compression.partition("_")[0]
+    with netcdf4.Dataset(tmp_path / "probe.nc", "w") as probe:
+        if not getattr(probe, f"has_{filter_name}_filter")():
+            pytest.skip(f"this netCDF4 cannot write {compression}")
+    values = precips_mm_monthly.reshape(-1)
+    plain_path, precip_path = tmp_path / "plain.nc", tmp_path / "precip.nc"
+    _write_timeseries(plain_path, values)
+    encoding = {"time": {"compression": compression}, "precip": {"chunksizes": (120,)}}
+    with xr.open_dataset(plain_path) as plain:
+        plain.to_netcdf(precip_path, engine="netcdf4", encoding=encoding)
+    with xr.open_dataset(precip_path, engine="netcdf4") as precip:
+        assert precip["time"].encoding[filter_name]
+
+    main([*_spi_arguments(plain_path, tmp_path / "expected"), *option])
+    main([*_spi_arguments(precip_path, tmp_path / "filtered"), *option])
+
+    with (
+        xr.open_dataset(tmp_path / "expected_spi_gamma_06.nc") as expected,
+        xr.open_dataset(tmp_path / "filtered_spi_gamma_06.nc") as filtered,
+    ):
+        xr.testing.assert_equal(filtered, expected)
+
+
 # the CLI must not call the deprecated spi_output_attributes on its own SPI path
 @pytest.mark.filterwarnings("error::climate_indices.exceptions.ClimateIndicesDeprecationWarning")
 @pytest.mark.parametrize("mode", ["classic", "center_of_mass", "mean_zero"])
