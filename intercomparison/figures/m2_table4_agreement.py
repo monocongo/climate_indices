@@ -36,15 +36,14 @@ def _other_rule(ledger: Ledger, summary: dict[str, Any]) -> None:
     rebuilt(record, CATEGORY_RULE.name)
     moves = []
     for pair in PAIRS_M2:
-        if set(record["pairs"][pair]) != {name for name in INDICES if name in summary[pair]}:
+        if set(record["pairs"][pair]) != set(INDICES) & set(summary[pair]):
             raise SystemExit(f"{CATEGORY_RULE.name} does not cover the indices of {pair}")
         for index, rows in record["pairs"][pair].items():
             drier, farther, values = rows["drier"], rows["farther_from_zero"], summary[pair][index]
-            for name in ("median_share", "median_same_class"):
+            for name in {"median_share", "median_same_class"} & {*values, *drier}:
                 if values.get(name) != drier.get(name):
                     raise SystemExit(f"{CATEGORY_RULE.name} does not give the registered {name} of {pair}, {index}")
-                if values.get(name) is not None:
-                    moves.append(abs(float(pct(farther[name])) - float(pct(drier[name]))))
+                moves.append(abs(float(pct(farther[name])) - float(pct(drier[name]))))
     largest = max(moves)
     how = "largest change of a printed percentage between pairs.*.*.drier and farther_from_zero, in points"
     ledger.derive("agree-category-rule-max-change", round(largest, 6), f"{largest:.1f}", [CATEGORY_RULE], how)

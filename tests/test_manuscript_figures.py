@@ -2443,9 +2443,9 @@ def test_recursion_tables_refuse_a_record_that_does_not_support_the_text(
 
 def test_recursion_bounds_refuse_a_report_without_the_factor(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(target=pipeline.Ledger, name="text", value=lambda *_: "no factor here")
-    tables = importlib.import_module("m2_recursion_tables")
+    tables, ledger = importlib.import_module("m2_recursion_tables"), pipeline.Ledger()
     with pytest.raises(SystemExit, match="does not give the factor"):
-        tables._bounds(ledger=pipeline.Ledger())
+        tables._bounds(ledger)
 
 
 def test_table4_refuses_another_rule_record_with_other_registered_shares(tmp_path: Path) -> None:
