@@ -97,14 +97,21 @@ main text and Appendix A), across the 344 U.S. climate divisions over a fixed
 left roughly 63% of divisions with sample standard deviation outside
 `[0.99, 1.01]` (218 of 344 for SPI-3 and 216 of 344 for SPI-6), compared with
 12 of 344 (3.5%) under maximum-likelihood Gamma. On this library's committed
-344-division fixture over the same 1931–1990 window, `indices.Distribution.pearson`
-(L-moments) similarly leaves ~64% of divisions outside `[0.99, 1.01]`
-(`p05–p95` `[0.971, 1.027]` for SPI-3 and `[0.974, 1.026]` for SPI-6), versus
-13 of 344 (~3.8%) under `indices.Distribution.gamma` (Thom, 1958). Prefer
-`indices.Distribution.gamma` when tight unit-variance calibration on
-30-to-60-year records is the priority; keep `indices.Distribution.pearson` when
-matching NOAA/NCEI's Pearson Type III convention, and account for that wider
-finite-sample spread.
+344-division fixture (`tests/fixture/palmer`) over the same 1931–1990 window, the
+sample standard deviation of the September values behaves alike:
+`indices.Distribution.pearson` (L-moments) leaves ~64% of divisions outside
+`[0.99, 1.01]` (`p05–p95` `[0.971, 1.027]` for SPI-3 and `[0.974, 1.026]` for
+SPI-6), versus 13 of 344 (~3.8%) at either Timescale under
+`indices.Distribution.gamma` (Thom, 1958). Those shares hold for 60 years only. A
+gamma fit puts the sample standard deviation near `sqrt(n / (n - 1))` for `n`
+years, 1.008 at 60 and 1.017 at 30, so on a 30-year window most divisions fall
+outside `[0.99, 1.01]` under either distribution. What stays smaller under gamma is
+the spread between divisions: for SPI-3 over 1961–1990 on the same fixture,
+`p05–p95` is `[1.017, 1.018]` under gamma and `[0.962, 1.037]` under Pearson Type
+III. Prefer `indices.Distribution.gamma` when a uniform standard deviation across
+locations is the priority; keep `indices.Distribution.pearson` when matching
+NOAA/NCEI's Pearson Type III convention, and account for that wider finite-sample
+spread.
 :::
 
 To standardize new data against a fit computed once — a projection run, or a rerun
