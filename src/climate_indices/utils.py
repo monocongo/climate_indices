@@ -316,10 +316,10 @@ def reshape_to_divs_years_months(
 
     # otherwise make sure that we've been passed in a 2-D array
     # of values with the final dimension size divisible by 12
-    elif shape[1] % 12 != 0:
+    elif shape[1] == 0 or shape[1] % 12 != 0:
         message = (
             "Values array has an invalid shape (second dimension "
-            + "should be a multiple of 12, but is not): "
+            + "should be a positive multiple of 12, but is not): "
             + str(shape)
         )
         _logger.error(

@@ -365,6 +365,13 @@ def test_reshape_to_divs_years_months():
     np.testing.assert_raises(ValueError, utils.reshape_to_divs_years_months, values_1d)
     np.testing.assert_raises(ValueError, utils.reshape_to_divs_years_months, values_2d)
     np.testing.assert_raises(ValueError, utils.reshape_to_divs_years_months, np.reshape(values_2d, (3, 3, 3)))
+    np.testing.assert_raises(ValueError, utils.reshape_to_divs_years_months, np.empty((2, 0)))
+
+    # a valid multi-year 2-D array (2 divisions x 24 months)
+    values_2d_multi_year = np.arange(48).reshape(2, 24)
+    values_3d_multi_year = utils.reshape_to_divs_years_months(values_2d_multi_year)
+    np.testing.assert_equal(values_3d_multi_year.shape, (2, 2, 12))
+    np.testing.assert_equal(values_3d_multi_year[0, 1], np.arange(12, 24))
 
 
 # ------------------------------------------------------------------------------
