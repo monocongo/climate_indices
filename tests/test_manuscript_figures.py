@@ -1099,8 +1099,8 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
     shares = _store("intercomparison/studies/refimpl-31-palmer/results/category-rule-v3.4.1.json")["pairs"]
     moved = [
         abs(float(rows["farther_from_zero"][share]) - float(rows["drier"][share]))
-        for pair in shares.values()
-        for rows in pair.values()
+        for pair in STANDARD_PAIRS
+        for rows in shares[pair].values()
         for share in {"printed", "printed_same"} & set(rows["drier"])
     ]
     # named here rather than "every stage but the indices", so a stage past Z in the store is caught
