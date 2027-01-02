@@ -573,13 +573,14 @@ def _supplies_complete_fit(valid_kwargs: dict[str, Any], func_name: str = "") ->
     )
 
 
-def _uses_no_calibration_sample(valid_kwargs: dict[str, Any]) -> bool:
-    """True when ``fitting_params`` supplies the whole fit, so that the call fits nothing (#2099).
+def _uses_no_calibration_sample(func: Callable[..., Any], valid_kwargs: dict[str, Any]) -> bool:
+    """True when ``fitting_params`` supplies the whole fit, so that the library kernel ``func`` fits nothing (#2099).
 
+    A custom kernel can fit the record whatever set it is given, so it always needs the sample.
     A family with a fallback (Pearson Type III) can discard a complete set and fit the record to gamma, so its
     set counts only when every calendar step has a usable fit.
     """
-    if not _supplies_complete_fit(valid_kwargs):
+    if kernel_calibration(func) is None or not _supplies_complete_fit(valid_kwargs):
         return False
     entry = _distributions.FAMILIES[valid_kwargs["distribution"]]
     if not entry.has_fallback:
@@ -2314,6 +2315,7 @@ def _warn_if_no_observed_february_29(
 def _check_calibration_sample(
     input_da: xr.DataArray,
     *,
+    func: Callable[..., Any],
     values: np.ndarray[Any, Any],
     call_kwargs: dict[str, Any],
     time_dim: str,
@@ -2325,7 +2327,7 @@ def _check_calibration_sample(
     """
     cal_initial = call_kwargs.get("calibration_year_initial")
     cal_final = call_kwargs.get("calibration_year_final")
-    if cal_initial is None or cal_final is None or _uses_no_calibration_sample(call_kwargs):
+    if cal_initial is None or cal_final is None or _uses_no_calibration_sample(func, call_kwargs):
         return
     time_coord = input_da[time_dim]
     data_start_year = call_kwargs.get("data_start_year")
@@ -2388,6 +2390,7 @@ def _run_series(
             _validate_stated_window(spec.func, parameters, n_steps=n_steps)
             _check_calibration_sample(
                 input_da=input_da,
+                func=spec.func,
                 values=numpy_args[0],
                 call_kwargs=parameters,
                 time_dim=spec.time_dim,
@@ -2503,10 +2506,10 @@ def xarray_adapter(
             non-NaN minimum. Disable for indices with their own calibration contract.
             Only checked for an in-memory 1-D (single time series) input. Gridded
             inputs skip this preflight check, as Dask inputs do; no per-cell
-            30-year non-NaN minimum is enforced (see #1156). A call whose
-            ``fitting_params`` supply the whole fit skips it too, because nothing is
-            fitted. A Pearson Type III set with any calendar step that has no usable
-            fit keeps it (see #2099).
+            30-year non-NaN minimum is enforced (see #1156). A call to a library index
+            whose ``fitting_params`` supply the whole fit skips it too, because nothing
+            is fitted. A Pearson Type III set with any calendar step that has no usable
+            fit keeps it, and so does a custom kernel (see #2099).
         spatial_kernel: If True, the wrapped function accepts the core ``time_dim``
             dimension alongside any number of cell dimensions, packed as
             ``(time, *cells)``, so ``apply_ufunc`` makes one call per non-core block

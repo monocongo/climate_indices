@@ -3363,6 +3363,17 @@ class TestCalibrationSampleWithASuppliedFit:
         assert sum("deprecated fitting parameter key" in message for message in messages) == len(params)
         np.testing.assert_array_equal(result.values, spi(gapped, fitting_params=params, **options).values)
 
+    def test_a_custom_kernel_with_a_complete_set_still_needs_thirty_years(self) -> None:
+        @xarray_adapter()
+        def kernel(values: np.ndarray[Any, Any], **kwargs: Any) -> np.ndarray[Any, Any]:
+            return values  # nothing states that a custom kernel uses the set instead of a fit
+
+        later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.gamma)
+        gapped = self._with_gap(later)
+        window = {"calibration_year_initial": 2011, "calibration_year_final": 2020}
+        with pytest.raises(InsufficientDataError, match="at least 30 years"):
+            kernel(gapped, fitting_params=params, **window, **options)
+
     def test_a_wrong_length_parameter_raises_the_kernels_error(self) -> None:
         later, options, params = self._fitted_on_forty_years(spi, self.FAMILY.pearson)
         params["loc"] = params["loc"][:11]
