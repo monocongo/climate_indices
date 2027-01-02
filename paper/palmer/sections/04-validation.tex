@@ -1,57 +1,112 @@
-% budget: 1943
-% Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md.
+% budget: 3347
+% Sources: tests/fixture/palmer_literature/README.md, VALIDATION.md, docs/research/reference-papers/pdi-f-fidelity.md, docs/research/reference-papers/palmer-comparison.md, docs/research/reference-papers/palmer-matched-inputs.md.
 % Figure 2 (#1895) and Table 5 use the stored post hoc pdi.f per-process results.
 % #1942 is the later build that isolates the pdi.f carry-over. The comparison on NCEI's inputs and the variants of JonKing93/pdsi are in palmer-matched-inputs.md.
-% ledger-allow: 1 2 3 12 100 0.001 1889 1887 1890 1891 1895 1930 1933 1934 1962 1998 2022 0.005 0.0051 0.05 0.01 0.02 0.5 28 1900 1633
-\section{Validation}\label{sec:validation}
+% "Rebuilt arrays" marks the results of #2050 (palmer-comparison.md, post hoc checks of 2027-01-01, and pdi-f-fidelity.md, section 4.5). Constants, calendar and latest months are from #2049 (palmer-matched-inputs.md, section 7).
+% ledger-allow: 1 2 3 4 3.4 11 12 24 100 0.001 1889 1887 1890 1891 1895 1900 1901 1930 1933 1934 1962 1998 2022 2023 2024 0.005 0.0051 0.00005 0.05 0.01 0.02 0.5 -0.49 -0.50 2.00 -2.00 28 1633 1e-9 6.316 8.135
+\section{Verification and comparison with references}\label{sec:validation}
 We compare the standard path against four kinds of reference.
 Printed worked examples give stage-level evidence.
-On the registered inputs, the operational nClimDiv product gives qualified independent external-product validation.
+The operational nClimDiv product is an external reference.
 The public \texttt{pdi.f} and one further implementation give a cross-implementation comparison, pre-registered under the tag \texttt{prereg/1633-1} before the runs.
-Tables~\ref{tab:implementations} and~\ref{tab:hypotheses} list the runs and the registered hypotheses, Tables~\ref{tab:first-stage} and~\ref{tab:agreement} the stage and final differences, and Table~\ref{tab:pdi-per-process} the process configurations. Table~\ref{tab:nclimdiv-inputs} gives a post hoc comparison on NCEI's inputs.
+Registering a test in advance does not make two programs independent when their code has a common ancestor, and the standard path follows NCEI's public program.
+Tables~\ref{tab:implementations} and~\ref{tab:hypotheses} list the runs and the registered hypotheses, Tables~\ref{tab:first-stage} and~\ref{tab:agreement} the stage and final differences, and Table~\ref{tab:pdi-per-process} the process configurations. Table~\ref{tab:nclimdiv-inputs} goes from the registered inputs to NCEI's.
 For the divisional comparison the calibration period is \ledger{calibration-start}--\ledger{calibration-end}, the period that NCEI documents for its divisional product (\texttt{divisional-readme.txt}).
-For the ``same class'' criterion, the maximum absolute difference must not exceed \ledger{perproc-tolerance} in any division, with matching missing values.
+Two results are numerically equivalent in a division when their largest absolute difference there is at most \ledger{perproc-tolerance}, with the same missing months; a hypothesis of agreement must hold in every division.
+Except in the registered names of Table~\ref{tab:hypotheses}, ``class'' and ``category'' mean only Palmer's drought and wet-spell categories.
+
+Palmer's eleven categories \citep[Table~11]{palmer1965} follow the absolute value of the index.
+Below 0.5 a month is near normal. On each side of zero, five categories start at 0.5, 1, 2, 3 and 4: incipient, mild, moderate, severe and extreme drought, and incipient wet spell, slightly, moderately, very and extremely wet.
+Palmer prints them with gaps, such as $-0.49$ to $-0.50$, so the rule for a value on a boundary is ours.
+Our main rule puts it in the category farther from zero: 2.00 is moderately wet and $-2.00$ is moderate drought. Section~\ref{sec:divergence} and the latest months below use this rule.
+The registered comparison puts it in the drier category, so 2.00 is slightly wet. Three sets of numbers in this section use the drier category: Table~\ref{tab:agreement}, the shares of months in the product's category, and the months in which the two configurations of \texttt{pdi.f} give different categories.
+In Table~\ref{tab:agreement} the main rule would change a printed percentage by at most \ledger{agree-category-rule-max-change} points (rebuilt arrays, explained below). For the two configurations we have no count under the main rule.
+
+Most registered outcomes were known in part before the runs.
+We had already measured that the two backends agree (H1b, H2c).
+On a library revision from before the end-of-record change of Section~\ref{sec:implementation} we had measured the agreement with double-precision \texttt{pdi.f} (H1a), the difference between the two recursions (H3) and the differences from the further implementation (H2b).
+H2a had not been measured after that change. We expected it to fail because the change was made on purpose.
+H3 repeats the comparison of Section~\ref{sec:divergence}, where a month disagrees when the two recursions differ by more than $1\times10^{-9}$.
+It has two criteria: the share of such months had to be within 0.05 percentage points of 6.316\%, and is \ledger{h3-share-percent}\%; the largest difference had to be within 0.001 of 8.135, and is \ledger{h3-max-abs}.
+H3 passes on both.
+The failed prediction on established spells is a separate test, in Section~\ref{sec:divergence}.
+
+Some later checks are marked ``rebuilt arrays''. They are post hoc.
+For them we made the runs of release 3.4.1 again, on Linux, and the new files did not reproduce the stored digest of the comparison.
+We accepted them under limits that we set after that failure.
+Every statistic of the Palmer categories for the standard indices and every month count of the double-precision \texttt{pdi.f} runs is the same, and no other statistic of the comparison differs by more than \ledger{rebuilt-max-d}.
+We compared these statistics, not the arrays month by month.
+The comparison also grades differences by size; \ledger{rebuilt-labels-moved} grades changed, each for a value next to a limit.
 
 \subsection{Printed worked examples}
 \citet{palmer1965} prints worked examples with their intermediate columns.
 We transcribed ten tables twice from the scan, the second pass blind.
 Arithmetic checks before the comparison found inconsistencies in the print; we left them uncorrected and handled each in the tests.
-The tolerances were fixed from the print precision before the library was run: 0.01~in for the water balance and 0.02 for $X$; the bounds for the other stages propagate the rounding of the printed inputs, and two of them were widened after the first run for roundings that the print documents.
+The tolerances were fixed from the print precision before the library was run: 0.01~in for the water balance and 0.02 for $X$. The bounds for the other stages propagate the rounding of the printed inputs.
+Two of these bounds changed after the first run, for roundings that the print documents.
+For $\hat P$ we added the rounding of the four printed products that form it, 0.005 each; \ledger{literature-phat-months-over-first-bound} of \ledger{literature-phat-months} months exceed the first bound (counted post hoc) and none the second.
+For the CAFEC coefficients we added the rounding of the printed coefficient, 0.00005. This moved one result: \ledger{literature-coefficient-cases-within-first-bound} of \ledger{literature-coefficient-cases} testable coefficients lie inside the first bound and \ledger{literature-coefficient-cases-within} inside the second.
 
+We ran the water balance in two ways.
 The test fixed in advance, one continuous run of \ledger{literature-water-balance-months} months, fails: the water balance drifts from the print by up to \ledger{literature-water-balance-drift}~in.
 Restarted each month from the printed state, the water balance agrees within 0.01~in.\ for \ledger{literature-water-balance-months-within} of \ledger{literature-water-balance-months} months.
-Print rounding fully explains none of the other three: in each, Palmer prints a smaller loss than his printed inputs imply.
-Allowing also for the four-place rounding of each printed coefficient, the CAFEC coefficients lie inside the interval that the rounding of the printed means implies in \ledger{literature-coefficient-cases-within} of \ledger{literature-coefficient-cases} testable cases.
+The restart tests single months and does not replace the failed test.
+Print rounding fully explains none of the other three months: in each, Palmer prints a smaller loss than his printed inputs imply.
 The normalization of $K$, and $\hat P$, $d$ and $Z$, agree within propagated print rounding.
 The printed $K'$ equation, checked with the library's routine, leaves one unexplained exception: central Iowa in December.
 Started from the state that Palmer gives for the month before his recursion table begins and fed the printed $Z$, the recursion of the standard path reproduces the printed $X$ within 0.02 in \ledger{literature-x-months-within} of \ledger{literature-x-months} months.
-The remaining months follow from three slips in the print: $X_1$ in June 1889, and $Z/3$ in June 1890 and July 1891, where the printed $Z$ agrees with Palmer's departures and $K$.
+The remaining months follow from three slips that the print itself proves, because its own terms give another result: $X_1$ in June 1889, and $Z/3$ in June 1890 and July 1891, where the printed $Z$ agrees with Palmer's departures and $K$.
 With the first corrected and the slipped $Z/3$ carried forward as Palmer did, every month is within 0.02.
 \citet{jacobi2013} had already replicated this table, Palmer's Table 12.
 
 Palmer also prints $d$ and $X$ for whole records.
 From his $d$ and $K$ for western Kansas, 1887 to 1962, the recursion reproduces $X$ within 0.02 in \ledger{literature-kansas-months-within} of \ledger{literature-kansas-months} months; a draft count was known when the rules of this test were fixed.
+Apart from the three slips above, we infer the causes of the other months by repeating the calculation; the print alone does not prove them.
 Most of the others follow slips in the print that persist until the spell ends.
 With these allowed for, Palmer's table keeps the established index in four months, and the wet candidate in three, where his written rule assigns the other candidate; \texttt{pdi.f} and the library follow the written rule.
 Of the five months left, one is a sign misprint, three end the record and one is unexplained.
-For central Iowa, 1930 to 1962, the count is \ledger{literature-iowa-months-within} of \ledger{literature-iowa-months} with two misprinted departures corrected (\ledger{literature-iowa-printed-months-within} as printed), and we did not trace the rest.
+For central Iowa, 1930 to 1962, the count is \ledger{literature-iowa-months-within} of \ledger{literature-iowa-months} with two misprinted departures corrected (\ledger{literature-iowa-printed-months-within} as printed). Palmer's printed sums prove both misprints.
+The other \ledger{literature-iowa-months-outside} months form \ledger{literature-iowa-runs} runs of consecutive months, and five runs of \ledger{literature-iowa-long-run-length} months or longer hold \ledger{literature-iowa-long-run-months} of them (counted post hoc). We did not trace their causes.
+The test is therefore a partial reconstruction of Palmer's printed examples.
 This is stage-level evidence, not a full-series validation from climate data.
 
 \subsection{The operational nClimDiv product}
-Given the temperature and precipitation to \ledger{matched-last-month}, the constants and the PE formula that NCEI has published, the library matches the PDSI, PHDI, PMDI and Z-Index of the nClimDiv monthly files to within rounding in each of the \ledger{matched-months} division-months from 1895 to 2022 (Table~\ref{tab:nclimdiv-inputs}).
-No difference exceeds 0.0051; in \ledger{matched-rounding-pdsi} PDSI months the library's value lies just past a rounding boundary and rounds to the next hundredth.
-The match also indicates that the product keeps to its documented calibration period.
-The comparison takes NCEI's PE inputs as given, so it tests the water balance, the coefficients and the recursion, but not PE.
-It is post hoc: we knew the outcome from an earlier check.
-Over the whole record the PDSI differs in \ledger{matched-late-pdsi} months and the PHDI in \ledger{matched-late-phdi}, all in the last two years, where the product follows the end-of-record rule of \texttt{pdi\_v2.f90}, not ours (Section~\ref{sec:implementation}).
+Table~\ref{tab:nclimdiv-inputs} shows how close the library comes to the product as its inputs change to NCEI's.
+Its first block counts the PDSI months from 1895 to 2022, of \ledger{matched-months} division-months, that differ from the product by more than 0.05.
+Only its first row is registered; the rest is post hoc, and we knew the outcome from an earlier check.
+The registered inputs were older than NCEI's: the heat-index constants published with \texttt{pdi.f}, dated 1998, and a record that stops in 2022.
+With them, \ledger{matched-paper-over} months differ.
+With the constants that NCEI published in 2024 and the calendar corrected for February 1900, \ledger{matched-constants-over} differ, and with NCEI's revised temperature and precipitation as well, \ledger{matched-constants-and-revisions-over}.
+We then extended the record and compared the same months, because later data can settle the value of an earlier month.
+With a record to December 2023, \ledger{matched-constants-and-revisions-to-2023-over} months differ, and with one to \ledger{matched-last-month}, \ledger{matched-constants-revisions-and-length-over}.
+
+With these last inputs, no difference in the PDSI, PHDI, PMDI or Z-Index exceeds 0.0051 in any division-month from 1895 to 2022. This limit is half of the last published decimal, with a small allowance for binary representation.
+The largest difference is \ledger{matched-to-2022-pdsi-max-d-long} for the PDSI, PHDI and Z-Index and \ledger{matched-to-2022-pmdi-max-d-long} for the PMDI.
+In \ledger{matched-rounding-pdsi} PDSI, \ledger{matched-rounding-phdi} PHDI, \ledger{matched-rounding-pmdi} PMDI and \ledger{matched-rounding-z} Z-Index months the library's value lies just past a rounding boundary and rounds to the next hundredth.
+The match is consistent with the calibration period that NCEI documents.
+The library computes the PE from NCEI's temperature and constants, with the formula that NCEI has published. The comparison therefore tests the water balance, the coefficients and the recursion, but not PE.
+
+The second row of the table changes the constants, the calendar and the source of the PE, so we also made each change by itself (post hoc).
+We call a month resolved when it is over 0.05 on the registered inputs and not after the change, and new in the reverse case.
+The constants, with the PE computed from the formula, resolve \ledger{matched-constants-resolved} of the \ledger{matched-paper-over} months (\ledger{matched-constants-resolved-share}\%), add \ledger{matched-constants-new} new ones and leave \ledger{matched-constants-over}, with either calendar.
+The calendar alone, with the 1998 constants, moves \ledger{matched-calendar-moved} months, all in 1900 and 1901: \ledger{matched-calendar-resolved} resolved and \ledger{matched-calendar-new} new.
+The registered run reads a stored PE series; the formula alone, with the 1998 constants, moves \ledger{matched-formula-moved} months.
+Counted from the formula run, the constants alone resolve \ledger{matched-constants-only-resolved} of \ledger{matched-formula-over} months, also \ledger{matched-constants-only-resolved-share}\%.
+
+Over the whole record the PDSI differs by more than 0.05 in \ledger{matched-late-pdsi} months and the PHDI in \ledger{matched-late-phdi}, all in the last two years, where the product follows the end-of-record rule of \texttt{pdi\_v2.f90}, not ours (Section~\ref{sec:implementation}).
+The last 24 months hold \ledger{matched-late-window} division-months, so the PDSI differs in \ledger{matched-late-share}\% of them, and by more than 1 in \ledger{matched-whole-pdsi-over-one} months.
+These months lie in \ledger{matched-late-pdsi-divisions} divisions, from \ledger{matched-late-first} to \ledger{matched-late-last}.
+The library's Palmer category is drier than the product's in \ledger{matched-late-drier}, wetter in \ledger{matched-late-wetter} and the same in \ledger{matched-late-same}; in \ledger{matched-late-opposite} one value is dry and the other wet (post hoc).
+The \ledger{matched-late-phdi} PHDI months keep their category.
 NCEI's later program, \texttt{pdi\_v2.f90}, compiled unchanged with control files that we rebuilt, gives the product within 0.01 in all \ledger{matched-record-months} months of each index. NCEI has not said whether it is the operational program.
 
-The inputs of the registered runs were older: the heat-index constants published with \texttt{pdi.f}, dated 1998, and a record that stops in 2022.
-With them, \ledger{nclimdiv-within-share}\% of PDSI months lie within 0.05 of the product, the pooled median absolute difference is \ledger{nclimdiv-pooled-median-short} and the largest difference is \ledger{agree-library-python-pdsi--nclimdiv-pdsi-max-d-short}.
-The PE constants account for \ledger{matched-constants-share}\% of the months outside 0.05; revised climate data and the later end of the record account for the rest.
 Tables~\ref{tab:first-stage} and~\ref{tab:agreement} and the figures of this section keep the registered inputs.
-On these, \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months in the median division, and \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same-min}\% in the lowest, fall in the same Palmer category as the product.
-Double-precision \texttt{pdi.f} gives a median of \ledger{perproc-pdsi-registered-same}\% in one process, which includes the carry-over described below, and \ledger{perproc-pdsi-per-process-same}\% with one process per division.
+On these, \ledger{nclimdiv-within-share}\% of PDSI months lie within 0.05 of the product, and the largest difference is \ledger{agree-library-python-pdsi--nclimdiv-pdsi-max-d-short}.
+We give two typical values.
+The pooled median is the median absolute difference over all division-months, here \ledger{nclimdiv-pooled-median-short}.
+The median division mean is the median, over the \ledger{divisions} divisions, of each division's mean absolute difference, here \ledger{agree-library-python-pdsi--nclimdiv-pdsi-mae}; the tables print it as median MAE.
+In the median division \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same}\% of months fall in the same Palmer category as the product, and in the lowest \ledger{agree-library-python-pdsi--nclimdiv-pdsi-same-min}\%.
+Double-precision \texttt{pdi.f} gives a median of \ledger{perproc-pdsi-registered-same}\% in one process, which includes the carry-over described below, and \ledger{perproc-pdsi-per-process-same}\% with one process per division (post hoc).
 
 NCEI has not documented the operational build, so agreement is with a product, not with a documented algorithm.
 \texttt{VALIDATION.md} classes the comparison on the registered inputs as \emph{qualified independent external-product validation}, for Palmer's default duration factors.
@@ -66,34 +121,55 @@ A static map assigns every statement block of the file, from the water balance t
 The Z-Index agrees with this build in every division (Figure~\ref{fig:stage-chain}), to about \ledger{h1a-z-max-d-short} (Table~\ref{tab:hypotheses}).
 In a separate comparison across library revisions we ran one division per process.
 The water balance, coefficients, $K$ and departure (taken as $Z/K$) agree to about \ledger{fidelity-stage-max-diff-short}.
-In the single precision that the file declares, one division departs from this build by up to \ledger{fidelity-single-max} PDSI units over \ledger{fidelity-single-months} months, because the probability that a drought has ended falls on either side of 100\%; no other division differs by more than 0.005.
+In the single precision that the file declares, division \ledger{fidelity-single-division} departs from this build by up to \ledger{fidelity-single-max} PDSI units in \ledger{fidelity-single-months} consecutive months, \ledger{fidelity-single-first} to \ledger{fidelity-single-last}.
+In the first of them the probability that a drought has ended, computed from each build's $Z$ and before its cap at 100\%, is \ledger{fidelity-single-probability-double}\% in double precision and \ledger{fidelity-single-probability-single}\% in single precision, so the drought goes on in one build and ends in the other.
+No other division differs by more than 0.005.
 Before the end-of-record changes of Section~\ref{sec:implementation}, the largest difference over PDSI, PHDI and PMDI was \ledger{fidelity-before-flush-max-diff-short}.
 Afterwards, \ledger{perproc-pdsi-per-process-months} PDSI, \ledger{perproc-phdi-per-process-months} PHDI and \ledger{perproc-pmdi-per-process-months} PMDI months differ by more than \ledger{perproc-tolerance}.
 All lie in the last two years of the record, and each is attributed, by library revision, to one of the two decisions that depart from the file.
 
 The registered run puts all \ledger{divisions} divisions through one \texttt{pdi.f} process (Table~\ref{tab:pdi-per-process}).
-There the PDSI differs from the library in \ledger{perproc-pdsi-registered-divisions} divisions, and hypothesis H2a failed.
-It was expected to fail, but the registered reason, the end-of-record flush, accounts for only part of the failing months; Figure~\ref{fig:months-from-end} shows most of them spread through the record.
-A post hoc analysis isolated them.
+Three counts of PDSI months compare three different pairs of runs, each at a limit of \ledger{perproc-tolerance}.
+One process differs from the library in \ledger{perproc-pdsi-registered-months} months of \ledger{perproc-pdsi-registered-divisions} divisions, and hypothesis H2a failed.
+One process per division differs from the library in the \ledger{perproc-pdsi-per-process-months} months above.
+The two process configurations differ from each other in \ledger{isolation-one-process-pdsi-months} months of \ledger{isolation-one-process-pdsi-divisions} divisions, with identical Z-Index.
+The registered reason for expecting H2a to fail, the end-of-record change, therefore accounts for only part of the failing months. Most of them are spread through the record (Figure~\ref{fig:months-from-end}) and have another cause.
+A post hoc analysis isolated it: an array carried over between divisions.
+
 In the month in which $X_1$ establishes a spell, \texttt{pdi.f} skips the assignment of the dry candidate $X_2$.
-The array that holds it is not reset between divisions, so a division reads the value that its predecessor left.
-Clearing the $X_2$ array before each division makes the one-process and per-division runs agree every month.
-Without that reset, PDSI differs by more than \ledger{perproc-tolerance} in \ledger{isolation-one-process-pdsi-months} months of \ledger{isolation-one-process-pdsi-divisions} divisions, with identical Z-Index.
+The program holds this candidate in two places.
+The scalar \texttt{X2} starts at zero in each division.
+The array \texttt{PX2} has one element for each year and month and is not reset between divisions.
+When the assignment is skipped, the element still holds the value of the last division that wrote it, and the next month copies that value into the scalar.
+Of \ledger{order-reads} such reads in the run of all divisions, \ledger{order-reads-previous} found a value written by the division just before, \ledger{order-reads-earlier} a value from an earlier one, up to \ledger{order-reads-back} back, and \ledger{order-reads-unwritten} an element that no division had written (rebuilt arrays). Those \ledger{order-reads-unwritten} are zero in this build.
+Clearing the array before each division makes the one-process and per-division runs agree every month.
 The library computes each division alone and shows no such dependence.
-This follows from the source, because arrays of a main program keep their values; our month counts come from one compiler on one platform.
-At that tolerance, reversing division order changed \ledger{isolation-reversed-pdsi-months} PDSI months.
+
+Two divisions are enough to show the effect (rebuilt arrays).
+With division \ledger{order-division-1} first, \ledger{order-4508-first-months} PDSI months of division \ledger{order-division-2} change, by up to \ledger{order-4508-first-max}.
+With division \ledger{order-division-2} first, \ledger{order-4509-first-months} months of division \ledger{order-division-1} change, by up to \ledger{order-4509-first-max}.
+With the array cleared, both orders give the values of a separate run of each division.
+We used GNU Fortran \ledger{order-gfortran}; the study record, \texttt{pdi-f-fidelity.md}, lists the options.
+That arrays of a main program keep their values follows from the source, but the initial zeros and our month counts belong to builds with this compiler.
+In the run of all divisions, reversing the order changed \ledger{isolation-reversed-pdsi-months} PDSI months.
 In the published build, one process and one process per division give a different Palmer category in \ledger{isolation-class-rerun} PDSI months.
+
 The operational product does not show this dependence, and NCEI's later program clears the arrays for each division.
-With NCEI's current inputs the two configurations of the published build give different PDSI values in \ledger{matched-isolation-months} months from 1895 to 2022. The product has the per-division value in all of them and the one-process value in none.
+With NCEI's current inputs the two configurations of the published build give different PDSI values in \ledger{matched-isolation-months} months from 1895 to 2022.
+We say that the product has a value when the two differ by at most 0.0051. Both are given to two decimals, so this means the same hundredth, and the product cannot have both values in one month.
+The product has the per-division value in all of these months and the one-process value in none.
 This post hoc evidence is indirect, because NCEI has not said which program it runs.
 
-The skipped update was documented before this study.
+The skipped update was documented before this study, with another effect.
 The Wells C++ provides a flag that, according to its help text, reproduces ``the bug found in the FORTRAN program'': X2 keeps the previous month's value in that month, where the default recomputes it \citep[see also][]{wells2003}.
+That option concerns the previous month of the same division, not a value left by another division.
 We did not find the carry-over between divisions described in \citet{wells2004}, \citet{jacobi2013}, \citet{heddinghaus1991} or the Wells C++, and we make no claim of novelty.
 
 \subsection{Other implementations, stage by stage}
 We ran the water-balance and recursion functions of the MATLAB tool \texttt{JonKing93/pdsi} (Table~\ref{tab:implementations}; \url{https://github.com/JonKing93/pdsi/tree/9a636117577f476a93f206897fb91dc94d4eddc2}) unmodified under GNU Octave on the same inputs.
 Its main function computes its own PE, so a driver of ours repeats its coefficient, $K$ and $Z$ steps with the supplied PE.
+This is thus a comparison with a study driver, not with the package as its users run it.
+With the same PE, the driver equals the package's own \texttt{pdsi()} to within \ledger{jk-driver-max} in $Z$ on divisions \ledger{jk-driver-divisions} (rebuilt arrays). We did not check the other divisions in this way.
 Its constants are those of the NCEI program, but its recursion differs: with no established spell it takes the larger candidate, and it has no near-normal ending.
 Its documentation credits a script by Dave Meko but does not say what that script was based on, so its independence from \texttt{pdi.f} is not established.
 Table~\ref{tab:first-stage} reports exploratory attribution to the first compared stage outside the equivalence tolerance.
@@ -102,10 +178,16 @@ Every difference above reporting precision has a first differing stage, which lo
 Against double-precision \texttt{pdi.f} with supplied PE, all stages through the Z-Index agree within tolerance. The first difference is in the recursion: the PDSI in \ledger{attr-library-python-pdsi--pdi-f-supplied-dp-pdsi} divisions and the PMDI in \ledger{attr-library-python-pdsi--pdi-f-supplied-dp-pmdi}.
 Against \texttt{JonKing93/pdsi}, the first difference is in the water balance or the coefficients in all \ledger{attr-library-python-pdsi--jonking93-divisions} divisions, most often at the potential recharge or the potential loss, so $K$ and $Z$ differ as well.
 Its PDSI differs beyond tolerance in every division, by up to about \ledger{h2b-pdsi-max-d} (Figure~\ref{fig:max-d}). Hypothesis H2b failed as expected.
-The median division mean absolute difference is \ledger{agree-library-python-pdsi--jonking93-pdsi-mae-short}.
-Three rules of the package account for most of this (post hoc).
-It records a soil-moisture loss that can be negative, forms one ratio of demand to supply per site instead of one per calendar month, and computes the calibration years in a separate water balance and spin-up.
-With the library's recursion on its Z-Index, flooring the loss alone reduces the largest PDSI difference from \ledger{jk-as-published-library-max-d} to \ledger{jk-loss-floored-library-max-d}, and removing all three rules reduces the median mean absolute difference from \ledger{jk-as-published-library-mae} to below 0.001 and the largest to \ledger{jk-all-three-library-max-d}; we did not trace the rest.
+The median division mean is \ledger{agree-library-python-pdsi--jonking93-pdsi-mae} with the package's recursion, and \ledger{jk-as-published-library-mae} with the library's recursion on the package's Z-Index.
+
+The largest difference is in division \ledger{jk-largest-division} in \ledger{jk-largest-month}: the PDSI is \ledger{jk-largest-library} in the library and \ledger{jk-largest-package} in the package (rebuilt arrays).
+The inputs are not the cause: both calculations read the same values, and none is missing.
+The cause is a rule of the package, which records a soil-moisture loss that can be negative. In this division the rule gives December a loss coefficient of \ledger{jk-largest-delta}.
+With the recorded loss floored at zero, the difference in that month is \ledger{jk-largest-floored}.
+
+Three rules of the package account for most of the differences (post hoc).
+It records negative losses, forms one ratio of demand to supply per site instead of one per calendar month, and computes the calibration years in a separate water balance and spin-up.
+With the library's recursion on its Z-Index, flooring the loss alone reduces the largest PDSI difference from \ledger{jk-as-published-library-max-d} to \ledger{jk-loss-floored-library-max-d}, and removing all three rules reduces the median division mean from \ledger{jk-as-published-library-mae} to below 0.001 and the largest difference to \ledger{jk-all-three-library-max-d}; we did not trace the rest.
 On NCEI's inputs its PDSI falls in the product's category in \ledger{jk-as-published-ncei-same}\% of months in the median division, and in \ledger{jk-all-three-ncei-same}\% without the three rules.
 
 \begin{table}[htbp]
@@ -115,7 +197,7 @@ On NCEI's inputs its PDSI falls in the product's category in \ledger{jk-as-publi
 \end{table}
 
 \begin{table}[htbp]
-\caption{Registered hypotheses and verdicts. Pass gives the number of divisions meeting the criterion.}\label{tab:hypotheses}
+\caption{Registered hypotheses and verdicts. Pass gives the number of divisions meeting the criterion. ``Same class'' in the Criterion column is the registered name for numerical equivalence; it does not refer to Palmer categories.}\label{tab:hypotheses}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table2-hypotheses.tex}
 \end{table}
@@ -127,7 +209,7 @@ On NCEI's inputs its PDSI falls in the product's category in \ledger{jk-as-publi
 \end{table}
 
 \begin{table}[htbp]
-\caption{Final-index agreement. Category change is the percentage of months in which the two implementations give different Palmer categories. Same category, shown for product comparisons, is the percentage in the nClimDiv category. Both percentages are medians over divisions. In this section a value exactly on a category boundary counts in the drier category; in Section~\ref{sec:divergence} it counts in the category farther from zero. Values are classed without rounding, although nClimDiv has two decimals, and the nClimDiv rows use the registered inputs.}\label{tab:agreement}
+\caption{Final-index agreement. Category change is the percentage of months in which the two implementations give different Palmer categories. Same category, shown for product comparisons, is the percentage in the nClimDiv category. Both percentages are medians over divisions, with a value on a category boundary in the drier category. Values are classed without rounding, although nClimDiv has two decimals, and the nClimDiv rows use the registered inputs.}\label{tab:agreement}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table4-agreement.tex}
 \end{table}
@@ -139,7 +221,7 @@ On NCEI's inputs its PDSI falls in the product's category in \ledger{jk-as-publi
 \end{table}
 
 \begin{table}[htbp]
-\caption{The standard path against nClimDiv as its inputs change to NCEI's (post hoc). In the first block each row adds one change to the row above; the second row also gives February 1900 its 28 days, where \texttt{pdi.f} has a leap year. The second and third columns count division-months by absolute difference, Max $d$ is the largest, and Median MAE is the median of the divisions' mean absolute differences.}\label{tab:nclimdiv-inputs}
+\caption{The standard path against nClimDiv as its inputs change to NCEI's (post hoc after the first row). In the first block each row adds one change to the row above; the second row also gives February 1900 its 28 days, where \texttt{pdi.f} has a leap year, and computes the PE from NCEI's formula. The second and third columns count division-months by absolute difference, Max $d$ is the largest, and Median MAE is the median of the divisions' mean absolute differences.}\label{tab:nclimdiv-inputs}
 \footnotesize\setlength{\tabcolsep}{2pt}
 \input{../../docs/research/reference-papers/manuscript-2/tables/table-nclimdiv-inputs.tex}
 \end{table}

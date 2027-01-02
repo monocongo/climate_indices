@@ -904,7 +904,8 @@ def _expected_divergence() -> dict[str, Any]:
     ranked = sorted(rates, key=lambda division: (rates[division], division))
     peak = max(stored["largest_by_label"].values(), key=lambda record: record["abs_diff"])
     sizes, h5 = stored["headline"]["P"]["disagree_counts"], stored["post_hoc"]["h5"]
-    episodes = stored["attribution"]["episodes_by_label"]
+    episodes, months = (stored["attribution"][f"{unit}_by_label"] for unit in ("episodes", "months"))
+    with_c = ("C", "E+C", "A+C", "E+A+C", "E+T+C")
     return {
         "diverge-over-half-share": sizes["0.5"] / 528384,
         "diverge-over-one-share": sizes["1.0"] / 528384,
@@ -913,6 +914,15 @@ def _expected_divergence() -> dict[str, Any]:
         "diverge-h5-over-quarter-share": h5["over"]["0.25"] / 248033,
         "diverge-h5-over-half-share": h5["over"]["0.5"] / 248033,
         "diverge-with-t-episodes": episodes["E+T"] + episodes["E+T+A"] + episodes["E+T+C"],
+        "diverge-with-t-months": months["E+T"] + months["E+T+A"] + months["E+T+C"],
+        "diverge-with-c-episodes": sum(episodes[label] for label in with_c),
+        "diverge-with-c-months": sum(months[label] for label in with_c),
+        "diverge-drought-2-others": 528384 - stored["post_hoc"]["drought_classes"]["-2"]["months"],
+        "recursion-half-life": pytest.approx(math.log(2) / -math.log(0.897)),
+        "recursion-rounding-step": pytest.approx(0.005 / 3),
+        # the sum month by month: 300 months are enough for a factor of 0.897
+        "recursion-rounding-limit": pytest.approx(sum(0.005 / 3 * 0.897**month for month in range(300))),
+        "recursion-rounding-total": pytest.approx(0.005 + 0.005 / 3 / 0.103),
         "diverge-max-abs-diff-month": f"{peak['year']}-{peak['month']:02d}",
         "diverge-category-share-of-all": stored["category_changes"]["months"] / stored["headline"]["P"]["months"],
         "diverge-rate-median": float(np.median(list(rates.values()))),
@@ -1022,6 +1032,49 @@ def _expected_categories() -> dict[str, Any]:
         "categories-share-median": statistics.median(share for share, _ in ranked),
         "categories-share-min-division": ranked[0][1],
         "categories-share-max-division": ranked[-1][1],
+    } | _expected_case(record["traces"]["0501"])
+
+
+def _expected_case(series: dict[str, Any]) -> dict[str, Any]:
+    """Division 0501: the sums that settle the wet spell's possible end, month by month as the recursion adds them."""
+    rows = {row["month"]: row for row in series["months"]}
+    sums = {"pdi": 0.0, "wells": 0.0}
+    for month in [name for name in rows if "1915-10" <= name <= "1917-09"]:
+        sums = {side: sums[side] + rows[month]["z"] - {"pdi": 0.15, "wells": 0.309 * 0.5}[side] for side in sums}
+    return {
+        "categories-0501-last-same-state": "1915-09",
+        "categories-0501-last-same-candidates": "1917-08",
+        "categories-0501-decision": "1917-09",
+        "categories-0501-months": 24,
+        "categories-0501-pdi-sum": pytest.approx(sums["pdi"]),
+        "categories-0501-wells-sum": pytest.approx(sums["wells"]),
+    }
+
+
+def _expected_posthoc() -> dict[str, Any]:
+    """The derived entries of the post hoc checks on the constants, the latest months, the order and the package."""
+    record = _store(POSTHOC)
+    by_row = np.load(pipeline.ROOT / Path(POSTHOC).with_name("constants-calendar-months-v3.4.1.npz"))
+    first = by_row["1998_29"]
+    latest = sorted(record["latest_months"]["pdsi"]["months"], key=lambda month: month["month"])
+    classes = [month["class"]["as_computed"] * month["class"]["published"] for month in latest]
+    back = _store(ORDER)["all_divisions"]["unassigned_reads"]["by_divisions_back"]
+    return {
+        "matched-constants-only-resolved": int((by_row["1998_29_formula"] & ~by_row["2024_28"]).sum()),
+        "matched-constants-only-resolved-share": 71_807 / 72_661,
+        "matched-constants-resolved-share": int((first & ~by_row["2024_28"]).sum()) / int(first.sum()),
+        "matched-calendar-moved": int((first ^ by_row["1998_28"]).sum()),
+        "matched-formula-moved": int((first ^ by_row["1998_29_formula"]).sum()),
+        "matched-late-opposite": sum(product < 0 for product in classes),
+        "matched-late-first": latest[0]["month"],
+        "matched-late-last": latest[-1]["month"],
+        "matched-late-window": 24 * 344,
+        "matched-late-share": len(latest) / (24 * 344),
+        "order-gfortran": "16.2.0",
+        "order-reads-earlier": sum(back.values()) - back["1"],
+        "order-reads-back": max(map(int, back)),
+        "jk-largest-month": "1896-12",
+        "jk-driver-divisions": ["0101", "0807", "3904"],
     }
 
 
@@ -1033,6 +1086,7 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
         if "derived" in entry and not key.endswith("-short")  # test_prose_entries_round_the_stored_values
     }
     expected = _expected_divergence() | _expected_parity() | _expected_performance() | _expected_categories()
+    expected |= _expected_posthoc()
     fidelity = _store("intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json")
     isolation = _store("intercomparison/studies/refimpl-46-pdi-fidelity/results/isolation.json")
     published = isolation["as_published"]["pdsi_within_0.05_of_nclimdiv_where_they_differ"]
@@ -1040,6 +1094,15 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
     differences = [abs(row["a"] - row["b"]) for row in cells if row["variable"] in {"pdsi", "phdi", "pmdi", "zindex"}]
     indices = ("pdsi", "phdi", "pmdi")
     stages = fidelity["library_main_vs_pdi_f_double_per_process"]
+    product_z = _store(MATCHED)["published_z"]["pdi"]
+    outside = {part: row["months"] - row["within_0.025"] for part, row in product_z.items()}
+    shares = _store("intercomparison/studies/refimpl-31-palmer/results/category-rule-v3.4.1.json")["pairs"]
+    moved = [
+        abs(float(rows["farther_from_zero"][share]) - float(rows["drier"][share]))
+        for pair in STANDARD_PAIRS
+        for rows in shares[pair].values()
+        for share in {"printed", "printed_same"} & set(rows["drier"])
+    ]
     # named here rather than "every stage but the indices", so a stage past Z in the store is caught
     through_z = ("pr", "pro", "pl", "r", "tl", "et", "ro", "alpha", "beta", "gamma", "delta", "trat")
     through_z += ("d", "kprime", "k", "z")
@@ -1065,9 +1128,22 @@ def test_derived_entries_are_recomputed_independently_from_the_stores(built: Pat
             "literature-iowa-printed-threshold-months-within": 9,
             "literature-iowa-printed-threshold-months": 19,
             "literature-wells-months-differing": 7,
+            "literature-phat-months-over-first-bound": 8,
+            "literature-phat-months": 36,
+            "literature-coefficient-cases-within-first-bound": 90,
+            "literature-iowa-months-outside": 396 - 245,
+            "literature-iowa-runs": 12,
+            "literature-iowa-long-run-length": 13,
+            "literature-iowa-long-run-months": 126,
+            "fidelity-single-first": "1915-05",
+            "fidelity-single-last": "1916-06",
             "agree-library-python-pdsi--nclimdiv-pdsi-same-min": 1236 / 1536,
             "matched-last-month": "2026-11",
             "matched-constants-share": 1 - 904 / 72674,
+            "matched-z-pdi-outside": outside["all_months"],
+            "matched-z-pdi-outside-before": outside["before_last_24_months"],
+            "matched-z-pdi-outside-late": outside["all_months"] - outside["before_last_24_months"],
+            "agree-category-rule-max-change": pytest.approx(max(moved)),
             "provenance-standard-step-count": 23,
             "fidelity-stage-max-diff": max(stages[name]["max_abs"] for name in through_z),
             "fidelity-before-flush-max-diff": max(fidelity["by_revision"][i]["R0"]["max_abs"] for i in indices),
@@ -1864,6 +1940,8 @@ def _edited_prose(ledger: Any, name: str, old: str, new: str, monkeypatch: pytes
         ("README.md", "| H2 coefficients |", "| H2 coefficient |", "coefficient-cases"),
         ("README.md", "Within 0.02 of the printed X", "Within 0.03 of the printed X", "x-months"),
         ("README.md", "| H6 X, Wells lineage |", "| H6 X, Wells port |", "wells-months-differing"),
+        ("README.md", "first-run bound is exceeded", "first bound is exceeded", "phat-months-over-first-bound"),
+        ("README.md", "the 151 months outside", "the 150 months outside", "do not add up"),
         ("palmer-provenance.md", "| 25 |", "| 27 |", "incomplete standard Palmer trace"),
     ],
 )
@@ -1888,9 +1966,12 @@ def test_worked_example_results_come_from_the_outcome_table(tmp_path: Path, monk
 
 MATCHED = "intercomparison/studies/palmer-matched-inputs/results/matched.json"
 PROGRAMS = "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json"
+POSTHOC = "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json"
+FIDELITY = "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json"
+ORDER = "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json"
 
 
-def _spoil(store: Any, path: tuple[str, ...], value: Any) -> None:
+def _spoil(store: Any, path: tuple[Any, ...], value: Any) -> None:
     for key in path[:-1]:
         store = store[key]
     store[path[-1]] = value
@@ -1907,6 +1988,7 @@ def _spoil(store: Any, path: tuple[str, ...], value: Any) -> None:
         (MATCHED, ("matched", "whole_record", "z", "over_0.0051"), 1, "PMDI or Z-Index"),
         (MATCHED, ("attribution", "paper", "max_abs"), 7.0, "registered comparison"),
         (MATCHED, ("attribution", "constants_and_revisions_to_2024", "over_0.05"), 1, "December 2024"),
+        (MATCHED, ("nearer_recursion", "pdi_matches"), 33_634, "no longer within 0.0051"),
         (MATCHED, ("environment", "git_dirty"), True, "uncommitted"),
         (PROGRAMS, ("pdi_v2", "against_product_over_0.01", "z", "over"), 1, "pdi_v2.f90 no longer gives"),
         (PROGRAMS, ("pdi_v2", "against_product_over_0.01"), {}, "pdi_v2.f90 does not cover every index"),
@@ -1917,16 +1999,63 @@ def _spoil(store: Any, path: tuple[str, ...], value: Any) -> None:
             "pdi_v2.f90 does not cover every index",
         ),
         (PROGRAMS, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
+        (POSTHOC, ("environment", "git_dirty"), True, "uncommitted"),
+        (POSTHOC, ("inputs", "tmpcdv", "sha256"), "0" * 64, "other inputs"),
+        (POSTHOC, ("constants_and_calendar", "rows", "1998_29", "over_0.05"), 1, "not the registered comparison"),
+        (POSTHOC, ("library", "tag"), "v3.5.0", "not about release v3.4.1"),
+        (POSTHOC, ("constants_and_calendar", "rows", "2024_28", "new"), 51, "does not count the months"),
+        (POSTHOC, ("constants_and_calendar", "rows", "1998_28", "resolved"), 15, "does not count the months"),
+        (POSTHOC, ("constants_and_calendar", "months_over_0.05", "sha256"), "0" * 64, "is not the file"),
+        (POSTHOC, ("constants_and_calendar", "months_over_0.05", "first_month"), "1896-01", "1900 and 1901"),
+        (POSTHOC, ("latest_months", "phdi", "months"), [], "other late months"),
+        (POSTHOC, ("latest_months", "pdsi", "months", 0, "library"), 0.92, "other late months"),
+        (POSTHOC, ("latest_months", "phdi", "months", 0, "division"), "3003", "other late divisions"),
+        (POSTHOC, ("latest_months", "phdi", "months", 0, "month"), "1900-01", "outside the last two years"),
+        (POSTHOC, ("latest_months", "phdi", "months", 0, "month"), "2024-11", "outside the last two years"),
+        (POSTHOC, ("latest_months", "phdi", "months", 0, "class", "as_computed"), 1, "another category than its value"),
+        (POSTHOC, ("latest_months", "pdsi", "class_changes", "as_computed", "library_drier"), 0, "category changes"),
+        (MATCHED, ("matched", "without_last_24_months", "pdsi", "months"), 1, "24 months of every division"),
     ],
 )
 def test_matched_inputs_refuses_a_record_that_does_not_support_the_text(
-    name: str, path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+    name: str, path: tuple[Any, ...], value: Any, match: str, tmp_path: Path
 ) -> None:
     """The paper says "every division and month", so a record with one exception must stop the build."""
     ledger = pipeline.Ledger()
     _spoil(store=ledger.json(pipeline.ROOT / name, pipeline.STUDY_MATCHED), path=path, value=value)
     module = importlib.import_module("m2_matched_inputs")
     with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
+
+
+def test_matched_inputs_refuses_a_late_phdi_month_that_changes_its_category(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    record = ledger.json(pipeline.ROOT / POSTHOC, pipeline.STUDY_MATCHED)
+    month = record["latest_months"]["phdi"]["months"][0]
+    month["library"], month["class"]["as_computed"] = -0.5, -1  # a boundary value belongs to the drier category
+    module = importlib.import_module("m2_matched_inputs")
+    with pytest.raises(SystemExit, match="a late PHDI month changes its category"):
+        module.render(tmp_path, ledger)
+
+
+def test_matched_inputs_refuses_constants_that_resolve_other_months_with_equal_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With either calendar the same months are resolved, which equal counts alone do not show."""
+    ledger = pipeline.Ledger()
+    read = ledger.array
+
+    def swapped(path: Path, study: str) -> dict[str, Any]:
+        stored = read(path, study)
+        months = {name: stored[name].copy() for name in stored.files}
+        first, row = months["1998_29"], months["2024_28"]
+        row[tuple(np.argwhere(first & row)[0])] = False
+        row[tuple(np.argwhere(first & ~stored["2024_28"])[0])] = True
+        return months
+
+    monkeypatch.setattr(ledger, "array", swapped)
+    module = importlib.import_module("m2_matched_inputs")
+    with pytest.raises(SystemExit, match="with either calendar"):
         module.render(tmp_path, ledger)
 
 
@@ -1947,30 +2076,116 @@ def test_matched_inputs_print_the_numbers_of_the_report(built: Path) -> None:
     assert [text[f"matched-constants-{k}"] for k in ("over", "share")] == ["904", "98.8"]
     assert [text[f"matched-z-{k}-share"] for k in ("pdi", "wells")] == ["99.7", "94.6"]
     assert [text[f"matched-x2-{k}"] for k in ("months", "zero", "updated")] == ["181", "181", "10"]
-    assert text["matched-pdi-nearer-share"] == "96.6"
+    assert [text[f"matched-{k}"] for k in ("recursions-differ", "pdi-nearer", "pdi-nearer-share")] == [
+        "33,635",
+        "32,499",
+        "96.6",
+    ]
+    assert [text[f"matched-z-pdi-{k}"] for k in ("within", "outside", "outside-late", "outside-before")] == [
+        "526,995",
+        "1,389",
+        "611",
+        "778",
+    ]
     assert [text[f"matched-isolation-{k}"] for k in ("months", "per-division", "one-process")] == [
         "10,488",
         "100.0",
         "0",
     ]
+    assert [text[f"matched-constants-{k}"] for k in ("resolved", "new", "resolved-share")] == ["71,820", "50", "98.8"]
+    assert [text[f"matched-calendar-{k}"] for k in ("moved", "resolved", "new")] == ["20", "16", "4"]
+    assert [text[f"matched-formula-{k}"] for k in ("moved", "over")] == ["15", "72,661"]
+    assert [text[f"matched-constants-only-resolved{k}"] for k in ("", "-share")] == ["71,807", "98.8"]
+    assert [text[f"matched-late-{k}"] for k in ("drier", "wetter", "same", "opposite")] == ["92", "42", "3", "84"]
+    assert [text[f"matched-late-{k}"] for k in ("window", "share")] == ["8,256", "1.7"]
+    assert [text[f"matched-late-{k}"] for k in ("first", "last")] == ["June 2025", "October 2026"]
+    indices = ("pdsi", "phdi", "pmdi", "z")
+    assert [text[f"matched-rounding-{index}"] for index in indices] == ["36", "43", "51", "28"]
+    largest = [text[f"matched-to-2022-{index}-max-d-long"] for index in indices]
+    assert largest == ["0.005002", "0.005002", "0.005005", "0.005002"]
 
 
-JONKING93 = "intercomparison/studies/palmer-jonking93-variants/results/variants.json"
+def test_pdi_f_details_print_the_numbers_of_the_report(built: Path) -> None:
+    """Sections 4.4 and 4.5 of pdi-f-fidelity.md."""
+    text = {key: entry["text"] for key, entry in _entries(built).items()}
+    single = ("division", "max", "months", "first", "last", "probability-double", "probability-single")
+    assert [text[f"fidelity-single-{k}"] for k in single] == [
+        "0907",
+        "1.09",
+        "14",
+        "May 1915",
+        "June 1916",
+        "99.99997",
+        "100.00006",
+    ]
+    assert [text[f"order-division-{k}"] for k in (1, 2)] == ["4508", "4509"]
+    # the key names the division that runs first; the other one changes
+    assert [text[f"order-4508-first-{k}"] for k in ("months", "max")] == ["53", "3.86"]
+    assert [text[f"order-4509-first-{k}"] for k in ("months", "max")] == ["21", "0.44"]
+    reads = ("reads", "reads-previous", "reads-earlier", "reads-back", "reads-unwritten")
+    assert [text[f"order-{k}"] for k in reads] == ["20,859", "14,489", "6,247", "12", "123"]
+
+
+SINGLE = ("pdi_f_builds", "worst_pdsi_division_single_vs_double")
+PROBABILITY = {
+    build: (*SINGLE, "first_spell_state_difference", build, "end_probability_percent") for build in ("double", "single")
+}
 
 
 @pytest.mark.parametrize(
-    ("path", "value", "match"),
+    ("name", "path", "value", "match"),
     [
-        (("registered_inputs", "as_published", "own_recursion", "max_abs"), 7.0, "not the registered run"),
-        (("registered_inputs", "all_three", "library_recursion", "divisions_over_5"), 1, "account for"),
-        (("environment", "git_dirty"), True, "uncommitted"),
+        (FIDELITY, (*SINGLE, "consecutive"), False, "not one run"),
+        (FIDELITY, (*SINGLE, "months_over_reporting_precision"), 13, "not one run"),
+        (FIDELITY, (*SINGLE, "first_spell_state_difference", "month"), 6, "where the spell states part"),
+        (FIDELITY, PROBABILITY["double"], 100.0, "no longer goes on"),
+        (FIDELITY, PROBABILITY["single"], 99.9, "no longer goes on"),
+        (ORDER, ("post_hoc",), False, "not a post hoc record"),
+        (ORDER, ("environment", "git_dirty"), True, "clean checkout"),
+        (ORDER, ("arrays", "stored_digest_reproduced"), True, "another digest"),
+        (ORDER, ("arrays", "platform"), "macOS-26-arm64", "rebuilt on Linux"),
+        (ORDER, ("arrays", "library", "tag"), "v3.5.0", "not about release v3.4.1"),
+        (ORDER, ("runs", 1, "order"), ["4508", "4509"], "both orders"),
+        (ORDER, ("runs", 0, "divisions", "4508", "pmdi", "months_over_1e-6"), 1, "which runs first"),
+        (ORDER, ("all_divisions", "unassigned_reads", "never_written"), 122, "do not add up"),
     ],
 )
-def test_jonking93_variants_refuse_a_record_that_does_not_support_the_text(
-    path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+def test_pdi_f_details_refuse_a_record_that_does_not_support_the_text(
+    name: str, path: tuple[Any, ...], value: Any, match: str, tmp_path: Path
 ) -> None:
     ledger = pipeline.Ledger()
-    _spoil(store=ledger.json(pipeline.ROOT / JONKING93, pipeline.STUDY_JONKING93), path=path, value=value)
+    _spoil(store=ledger.json(pipeline.ROOT / name, "refimpl-46-pdi-fidelity"), path=path, value=value)
+    module = importlib.import_module("m2_evidence")
+    with pytest.raises(SystemExit, match=match):
+        module.render(tmp_path, ledger)
+
+
+JONKING93 = "intercomparison/studies/palmer-jonking93-variants/results/variants.json"
+LARGEST = "intercomparison/studies/palmer-jonking93-variants/results/largest-difference-v3.4.1.json"
+DRIVER = "intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json"
+
+
+@pytest.mark.parametrize(
+    ("name", "path", "value", "match"),
+    [
+        (JONKING93, ("registered_inputs", "as_published", "own_recursion", "max_abs"), 7.0, "not the registered run"),
+        (JONKING93, ("registered_inputs", "all_three", "library_recursion", "divisions_over_5"), 1, "account for"),
+        (JONKING93, ("environment", "git_dirty"), True, "uncommitted"),
+        (LARGEST, ("largest", "difference"), 38.0, "not that of variants.json"),
+        (LARGEST, ("inputs", "pet", "missing_or_negative"), 1, "missing or negative"),
+        (LARGEST, ("inputs", "precips", "same_in_both"), False, "inputs of the two calculations differ"),
+        (LARGEST, ("month", "delta", "library"), 0.1, "is not zero"),
+        (LARGEST, ("arrays", "platform"), "Linux, another build", "made from other arrays"),
+        (DRIVER, ("the_copy_repeats_pdsi_bit_for_bit",), False, "no longer repeats"),
+        (DRIVER, ("within_limits",), False, "no longer repeats"),
+        (DRIVER, ("largest", "k"), 1.0, "more than Z"),
+    ],
+)
+def test_jonking93_records_refuse_what_does_not_support_the_text(
+    name: str, path: tuple[str, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    ledger = pipeline.Ledger()
+    _spoil(store=ledger.json(pipeline.ROOT / name, pipeline.STUDY_JONKING93), path=path, value=value)
     module = importlib.import_module("m2_jonking93")
     with pytest.raises(SystemExit, match=match):
         module.render(tmp_path, ledger)
@@ -1997,6 +2212,20 @@ def test_jonking93_variants_print_the_numbers_of_the_report(built: Path) -> None
         ["0.048", "38.3", "27"],
         ["0.000", "3.7", "0"],
     ]
+    text = {key: entry["text"] for key, entry in entries.items()}
+    largest = ("division", "month", "library", "package", "delta", "floored")
+    assert [text[f"jk-largest-{k}"] for k in largest] == [
+        "3904",
+        "December 1896",
+        "3.05",
+        r"\ensuremath{-35.29}",
+        r"\ensuremath{-361.85}",
+        "0.07",
+    ]
+    assert text["jk-driver-divisions"] == "0101, 0807 and 3904"
+    assert text["jk-driver-max"] == r"\ensuremath{2.8\times10^{-14}}"
+    assert text["rebuilt-labels-moved"] == "7"
+    assert text["rebuilt-max-d"] == r"\ensuremath{6.5\times10^{-6}}"
 
 
 def test_calibration_and_category_shares_print_the_numbers_of_the_reports(built: Path) -> None:
@@ -2088,6 +2317,153 @@ def test_recursion_categories_print_the_numbers_of_the_report(built: Path) -> No
     ]
     assert text["categories-0101-x3-1919-03"] == "0.704"
     assert text["categories-0101-same-pdsi-again"] == "September 1920"
+
+
+def test_recursion_tables_print_the_numbers_of_the_report(built: Path) -> None:
+    """The tables of palmer-recursion-divergence.md, "Post hoc: categories, single changes and traces"."""
+    rows = {
+        name: [
+            line.removesuffix(r" \\").split(" & ")
+            for line in (built / "tables" / f"table-recursion-{name}.tex").read_text(encoding="utf-8").splitlines()
+            if " & " in line
+        ]
+        for name in ("categories", "episodes", "rules")
+    }
+    matrix = _store(CATEGORIES)["category_matrix"]["months"]
+    printed = [[int(cell.replace(",", "")) for cell in row[1:]] for row in rows["categories"][-11:]]
+    assert printed == matrix
+    episodes = {row[0]: (row[1], row[2]) for row in rows["episodes"][1:]}
+    counts = [[int(cell.replace(",", "")) for cell in cells] for cells in episodes.values()]
+    assert [sum(column) for column in zip(*counts[:-1], strict=True)] == counts[-1] == [3_789, 33_213]
+    attribution = _store(DIVERGENCE)["attribution"]
+    found = [attribution[f"{unit}_by_label"] for unit in ("episodes", "months")]
+    names = {label.replace("+", " + "): label for label in found[0] if label != "overdetermined:E+A"}
+    names |= {"None (changing E or A is enough)": "overdetermined:E+A"}
+    assert dict(zip(list(episodes)[:-1], counts[:-1], strict=True)) == {
+        name: [unit[label] for unit in found] for name, label in names.items()
+    }
+    assert rows["rules"][-5:] == [
+        ["Establishment (E)", "3,422", "2,846", "611", "3,603", "32,119", "8"],
+        ["Abatement offset (A)", "164", "32,316", "8", "220", "1,255", "98"],
+        ["Candidate carried (C)", "21", "33,004", "0", "68", "936", "501"],
+        ["Termination (T)", "0", "33,213", "0", "90", "766", "20"],
+        ["Tolerances", "0", "33,213", "0", "0", "0", "0"],
+    ]
+
+
+def test_recursion_case_and_bounds_print_the_numbers_of_the_report(built: Path) -> None:
+    text = {key: entry["text"] for key, entry in _entries(built).items()}
+    sides = ("pdi-probability", "wells-probability", "pdi-pdsi", "wells-pdsi", "pdi-sum", "wells-sum")
+    assert [text[f"categories-0501-{k}"] for k in sides] == [
+        "3.009",
+        "3.029",
+        "7.955",
+        r"\ensuremath{-}0.180",
+        "0.06",
+        r"\ensuremath{-}0.04",
+    ]
+    before = ("start-x3", "before-x1", "before-x2", "before-x3", "before-pdi-probability", "before-wells-probability")
+    assert [text[f"categories-0501-{k}"] for k in before] == [
+        "9.069",
+        "1.081",
+        r"\ensuremath{-}0.148",
+        "1.523",
+        "34.3",
+        "35.8",
+    ]
+    months = ("last-same-state", "last-same-candidates", "decision")
+    assert [text[f"categories-0501-{k}"] for k in months] == ["September 1915", "August 1917", "September 1917"]
+    assert [text[f"recursion-{k}"] for k in ("half-life", "rounding-step", "rounding-limit", "rounding-total")] == [
+        "6.4",
+        "0.0017",
+        "0.016",
+        "0.021",
+    ]
+    assert [text[f"diverge-{k}"] for k in ("with-c-episodes", "with-c-months", "with-t-months")] == [
+        "68",
+        "677",
+        "1,127",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "path", "value", "match"),
+    [
+        (CATEGORIES, ("category_matrix", "values_on_a_boundary"), 1, "lies on a category boundary"),
+        (CATEGORIES, ("category_matrix", "classes", 0), "drought", "eleven categories"),
+        (CATEGORIES, ("category_matrix", "months", 0, 0), 17_826, "does not add up"),
+        (CATEGORIES, ("single_rules", "rules", "Tol", "only_this_changed", "months_new"), 1, "tolerances alone"),
+        (CATEGORIES, ("single_rules", "rules", "T", "only_this_changed", "months_new"), 1, "termination rule alone"),
+        (
+            CATEGORIES,
+            ("single_rules", "rules", "Tol", "all_but_this_changed", "months_left"),
+            1,
+            "needs the tolerances",
+        ),
+        (CATEGORIES, ("traces", "0501", "largest_difference"), "1915-11", "first month in which the states differ"),
+        (CATEGORIES, ("traces", "0501", "last_same_state"), "1917-12", "does not start in the last month"),
+        (CATEGORIES, ("traces", "0501", "months", 0, "wells", "x1"), 0.5, "not the same in 1915-09"),
+        (CATEGORIES, ("traces", "0501", "months", 27, "wells", "x2"), 0.5, "not the same in 1917-12"),
+        (CATEGORIES, ("traces", "0501", "first_different_fields"), ["x1"], "more than the end probability"),
+        (CATEGORIES, ("traces", "0501", "months", 1, "wells", "category"), 1, "extremely wet and near normal"),
+        (CATEGORIES, ("traces", "0501", "months", 5, "wells", "x1"), 9.0, "does not differ in every month"),
+        (CATEGORIES, ("traces", "0501", "months", 24, "wells", "end_probability"), 0.0, "does not cancel the end"),
+        (CATEGORIES, ("traces", "0501", "months", 27, "pdi", "end_probability"), 99.0, "not the same in 1917-12"),
+        (
+            CATEGORIES,
+            ("traces", "0501", "months", 27),
+            {"month": "1917-12"}
+            | {
+                side: {"x1": 0.0, "x2": 0.0, "x3": 0.0, "pdsi": 0.0, "end_probability": 99.0}
+                for side in ("pdi", "wells")
+            },
+            "does not end in the month",
+        ),
+        (CATEGORIES, ("traces", "0501", "months", 24, "z"), 1.0, "do not explain the decision"),
+        (CATEGORIES, ("category_matrix", "months"), [[1]], "eleven categories"),
+        (DIVERGENCE, ("attribution", "episodes_by_label", "T"), 1, "needs T without E"),
+        (DIVERGENCE, ("attribution", "episodes_by_label", "Tol"), 1, "other than the four rules"),
+        (DIVERGENCE, ("attribution", "months_by_label", "E+T"), 1_009, "do not add up"),
+        (DIVERGENCE, ("post_hoc", "drought_classes", "-2", "enter"), 2, "at or below -2"),
+        (DIVERGENCE, ("largest_by_label", "A", "month"), 11, "not of the largest difference"),
+    ],
+)
+def test_recursion_tables_refuse_a_record_that_does_not_support_the_text(
+    name: str, path: tuple[Any, ...], value: Any, match: str, tmp_path: Path
+) -> None:
+    ledger = pipeline.Ledger()
+    for module in ("m2_fig4_divergence_rate", "m2_fig_division_0101_divergence"):  # the tables reuse their entries
+        importlib.import_module(module).render(tmp_path, ledger)
+    study = pipeline.STUDY_CATEGORIES if name == CATEGORIES else pipeline.STUDY29
+    _spoil(store=ledger.json(pipeline.ROOT / name, study), path=path, value=value)
+    tables = importlib.import_module("m2_recursion_tables")
+    with pytest.raises(SystemExit, match=match):
+        tables.render(tmp_path, ledger)
+
+
+def test_recursion_bounds_refuse_a_report_without_the_factor(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(target=pipeline.Ledger, name="text", value=lambda *_: "no factor here")
+    tables, ledger = importlib.import_module("m2_recursion_tables"), pipeline.Ledger()
+    with pytest.raises(SystemExit, match="does not give the factor"):
+        tables._bounds(ledger)
+
+
+def test_table4_refuses_another_rule_record_with_other_registered_shares(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    record = ledger.json(pipeline.RESULTS31 / "category-rule-v3.4.1.json", pipeline.STUDY31)
+    record["pairs"]["library-python/pdsi vs nclimdiv"]["pdsi"]["drier"]["median_share"] = 0.5
+    table = importlib.import_module("m2_table4_agreement")
+    with pytest.raises(SystemExit, match="does not give the registered median_share"):
+        table.render(tmp_path, ledger)
+
+
+def test_table4_refuses_another_rule_record_without_every_index(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    record = ledger.json(pipeline.RESULTS31 / "category-rule-v3.4.1.json", pipeline.STUDY31)
+    del record["pairs"]["library-python/pdsi vs nclimdiv"]["pmdi"]
+    table = importlib.import_module("m2_table4_agreement")
+    with pytest.raises(SystemExit, match="does not cover the indices"):
+        table.render(tmp_path, ledger)
 
 
 CALIBRATION = "intercomparison/studies/palmer-matched-inputs/results/calibration.json"

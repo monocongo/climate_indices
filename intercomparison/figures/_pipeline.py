@@ -139,6 +139,8 @@ RC = {
 }
 
 MIDRULE = r"\midrule"
+RELEASE = "v3.4.1"  # the library release that the manuscript reports
+MONTHS = "January February March April May June July August September October November December".split()
 HEX = re.compile(r"\b[0-9a-f]{40,64}\b")
 KEY = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
 TEX = str.maketrans(
@@ -288,6 +290,24 @@ def study37(ledger: Ledger) -> None:
         "preregistration": "prereg/1639-1",
         "protocol_version": "1.1.0",
     }
+
+
+def rebuilt(record: dict[str, Any], name: str) -> dict[str, Any]:
+    """The ``arrays`` block of a post hoc record on the rebuilt v3.4.1 arrays, after checking what the text says of it."""
+    arrays = record["arrays"]
+    if record["environment"]["git_dirty"] or not record["post_hoc"]:
+        raise SystemExit(f"{name} is not a post hoc record from a clean checkout")
+    if arrays["stored_digest_reproduced"] or not arrays["platform"].startswith("Linux"):
+        raise SystemExit(f"{name}: the text says that the arrays were rebuilt on Linux with another digest")
+    if arrays["library"]["tag"] != RELEASE:
+        raise SystemExit(f"{name} is not about release {RELEASE}")
+    return arrays
+
+
+def month_words(month: str) -> str:
+    """``1896-12`` as ``December 1896``."""
+    year, number = month.split("-")
+    return f"{MONTHS[int(number) - 1]} {year}"
 
 
 def paint_divisions(maps: Any, values: np.ndarray) -> np.ndarray:

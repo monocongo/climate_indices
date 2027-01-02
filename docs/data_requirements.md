@@ -75,6 +75,13 @@ rejects unrecognized declarations.
   applies to the empirical distribution for functions that accept it.
   It does not reject a complete input shorter than 30 years. PNP, EDDI, SPAI,
   and the flood indices skip this check.
+- The check does not run when `fitting_params` supplies the whole fit, because
+  nothing is fitted then: a short later record with gaps is standardized with the
+  saved parameters. A partial set keeps the check. So does a Pearson Type III set
+  with any calendar step that has no usable fit, such as an always-dry July,
+  because `spi()` and `standardized_index()` can discard that set and fit the
+  record to gamma; `spei()` never does, but follows the same rule
+  ([issue #2099](https://github.com/monocongo/climate_indices/issues/2099)).
 - That effective-year check reads input values and samples a single series, so
   it does not run on gridded (more than one dimension) or Dask-backed inputs:
   neither path enforces a per-cell 30-year non-NaN minimum, and a grid whose

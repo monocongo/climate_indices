@@ -374,8 +374,8 @@ class Transport:
 
     def __init__(self, processes: int) -> None:
         self.store = SharedArrayStore()
-        # a one-CPU host's default all-but-one count is zero, which would make
-        # _partition divide by zero rather than run the single process
+        # a count below one would make _partition divide by zero rather than run
+        # the single process
         self.processes = max(1, processes)
         if sys.platform == "win32":
             self.processes = min(self.processes, _MAX_WINDOWS_WORKERS)

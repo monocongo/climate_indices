@@ -1,5 +1,14 @@
 {
  "entries": {
+  "agree-category-rule-max-change": {
+   "derived": "largest change of a printed percentage between pairs.*.*.drier and farther_from_zero, in points",
+   "sources": [
+    "intercomparison/studies/refimpl-31-palmer/results/category-rule-v3.4.1.json"
+   ],
+   "study": "refimpl-31-palmer",
+   "text": "0.4",
+   "value": 0.4
+  },
   "agree-jonking93--nclimdiv-pdsi-change": {
    "metric": "jonking93 vs nclimdiv.pdsi.median_share",
    "source": "intercomparison/studies/refimpl-31-palmer/results/exploratory.json",
@@ -968,6 +977,50 @@
    "text": "0.704",
    "value": 0.704005
   },
+  "categories-0501-before-pdi-probability": {
+   "metric": "traces.0501.months.23.pdi.end_probability",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "34.3",
+   "value": 34.320801
+  },
+  "categories-0501-before-wells-probability": {
+   "metric": "traces.0501.months.23.wells.end_probability",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "35.8",
+   "value": 35.847993
+  },
+  "categories-0501-before-x1": {
+   "metric": "traces.0501.months.23.pdi.x1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1.081",
+   "value": 1.080885
+  },
+  "categories-0501-before-x2": {
+   "metric": "traces.0501.months.23.pdi.x2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "\\ensuremath{-}0.148",
+   "value": -0.147817
+  },
+  "categories-0501-before-x3": {
+   "metric": "traces.0501.months.23.pdi.x3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1.523",
+   "value": 1.52289
+  },
+  "categories-0501-decision": {
+   "derived": "the first month of traces.0501.months in which x1, x2 or x3 differ, in words",
+   "sources": [
+    "intercomparison/studies/palmer-recursion-categories/results/categories.json"
+   ],
+   "study": "palmer-recursion-categories",
+   "text": "September 1917",
+   "value": "1917-09"
+  },
   "categories-0501-first-different-state": {
    "metric": "traces.0501.first_different_state",
    "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
@@ -975,12 +1028,106 @@
    "text": "October 1915",
    "value": "1915-10"
   },
+  "categories-0501-last-same-candidates": {
+   "derived": "the month before the first in which x1, x2 or x3 differ, in words",
+   "sources": [
+    "intercomparison/studies/palmer-recursion-categories/results/categories.json"
+   ],
+   "study": "palmer-recursion-categories",
+   "text": "August 1917",
+   "value": "1917-08"
+  },
+  "categories-0501-last-same-state": {
+   "derived": "traces.0501.last_same_state, in words",
+   "sources": [
+    "intercomparison/studies/palmer-recursion-categories/results/categories.json"
+   ],
+   "study": "palmer-recursion-categories",
+   "text": "September 1915",
+   "value": "1915-09"
+  },
+  "categories-0501-months": {
+   "derived": "months of traces.0501 in which the PDSI differs",
+   "sources": [
+    "intercomparison/studies/palmer-recursion-categories/results/categories.json"
+   ],
+   "study": "palmer-recursion-categories",
+   "text": "24",
+   "value": 24
+  },
+  "categories-0501-pdi-pdsi": {
+   "metric": "traces.0501.months.1.pdi.pdsi",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "7.955",
+   "value": 7.95533
+  },
+  "categories-0501-pdi-probability": {
+   "metric": "traces.0501.months.1.pdi.end_probability",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "3.009",
+   "value": 3.009372
+  },
+  "categories-0501-pdi-sum": {
+   "derived": "sum of traces.0501.months z less 0.15, from the first different state to the decision",
+   "sources": [
+    "intercomparison/studies/palmer-recursion-categories/results/categories.json"
+   ],
+   "study": "palmer-recursion-categories",
+   "text": "0.06",
+   "value": 0.06386100000000039
+  },
   "categories-0501-same-state-again": {
    "metric": "traces.0501.same_state_again",
    "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
    "study": "palmer-recursion-categories",
    "text": "December 1917",
    "value": "1917-12"
+  },
+  "categories-0501-start-x3": {
+   "metric": "traces.0501.months.0.pdi.x3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "9.069",
+   "value": 9.069229
+  },
+  "categories-0501-wells-pdsi": {
+   "metric": "traces.0501.months.1.wells.pdsi",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "\\ensuremath{-}0.180",
+   "value": -0.179769
+  },
+  "categories-0501-wells-probability": {
+   "metric": "traces.0501.months.1.wells.end_probability",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "3.029",
+   "value": 3.029018
+  },
+  "categories-0501-wells-sum": {
+   "derived": "sum of traces.0501.months z less 0.1545, from the first different state to the decision",
+   "sources": [
+    "intercomparison/studies/palmer-recursion-categories/results/categories.json"
+   ],
+   "study": "palmer-recursion-categories",
+   "text": "\\ensuremath{-}0.04",
+   "value": -0.04413900000000015
+  },
+  "categories-a-all-but-months-left": {
+   "metric": "single_rules.rules.A.all_but_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1,255",
+   "value": 1255
+  },
+  "categories-a-all-but-months-new": {
+   "metric": "single_rules.rules.A.all_but_this_changed.months_new",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "98",
+   "value": 98
   },
   "categories-a-episodes-remaining": {
    "metric": "single_rules.rules.A.all_but_this_changed.episodes_remaining",
@@ -996,6 +1143,34 @@
    "text": "164",
    "value": 164
   },
+  "categories-a-only-months-left": {
+   "metric": "single_rules.rules.A.only_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "32,316",
+   "value": 32316
+  },
+  "categories-a-only-months-new": {
+   "metric": "single_rules.rules.A.only_this_changed.months_new",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "8",
+   "value": 8
+  },
+  "categories-c-all-but-months-left": {
+   "metric": "single_rules.rules.C.all_but_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "936",
+   "value": 936
+  },
+  "categories-c-all-but-months-new": {
+   "metric": "single_rules.rules.C.all_but_this_changed.months_new",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "501",
+   "value": 501
+  },
   "categories-c-episodes-remaining": {
    "metric": "single_rules.rules.C.all_but_this_changed.episodes_remaining",
    "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
@@ -1009,6 +1184,34 @@
    "study": "palmer-recursion-categories",
    "text": "21",
    "value": 21
+  },
+  "categories-c-only-months-left": {
+   "metric": "single_rules.rules.C.only_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "33,004",
+   "value": 33004
+  },
+  "categories-c-only-months-new": {
+   "metric": "single_rules.rules.C.only_this_changed.months_new",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-e-all-but-months-left": {
+   "metric": "single_rules.rules.E.all_but_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "32,119",
+   "value": 32119
+  },
+  "categories-e-all-but-months-new": {
+   "metric": "single_rules.rules.E.all_but_this_changed.months_new",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "8",
+   "value": 8
   },
   "categories-e-episodes-remaining": {
    "metric": "single_rules.rules.E.all_but_this_changed.episodes_remaining",
@@ -1024,6 +1227,20 @@
    "text": "3,422",
    "value": 3422
   },
+  "categories-e-only-months-left": {
+   "metric": "single_rules.rules.E.only_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "2,846",
+   "value": 2846
+  },
+  "categories-e-only-months-new": {
+   "metric": "single_rules.rules.E.only_this_changed.months_new",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "611",
+   "value": 611
+  },
   "categories-established-changed": {
    "metric": "category_changes.established.changed",
    "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
@@ -1037,6 +1254,853 @@
    "study": "palmer-recursion-categories",
    "text": "0.38",
    "value": 0.003762
+  },
+  "categories-from-extreme-drought-to-extreme-drought": {
+   "metric": "category_matrix.months.0.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "17,825",
+   "value": 17825
+  },
+  "categories-from-extreme-drought-to-extremely-wet": {
+   "metric": "category_matrix.months.0.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extreme-drought-to-incipient-drought": {
+   "metric": "category_matrix.months.0.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extreme-drought-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.0.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extreme-drought-to-mild-drought": {
+   "metric": "category_matrix.months.0.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extreme-drought-to-moderate-drought": {
+   "metric": "category_matrix.months.0.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extreme-drought-to-moderately-wet": {
+   "metric": "category_matrix.months.0.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extreme-drought-to-near-normal": {
+   "metric": "category_matrix.months.0.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "2",
+   "value": 2
+  },
+  "categories-from-extreme-drought-to-severe-drought": {
+   "metric": "category_matrix.months.0.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "65",
+   "value": 65
+  },
+  "categories-from-extreme-drought-to-slightly-wet": {
+   "metric": "category_matrix.months.0.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extreme-drought-to-very-wet": {
+   "metric": "category_matrix.months.0.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extremely-wet-to-extreme-drought": {
+   "metric": "category_matrix.months.10.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extremely-wet-to-extremely-wet": {
+   "metric": "category_matrix.months.10.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "25,183",
+   "value": 25183
+  },
+  "categories-from-extremely-wet-to-incipient-drought": {
+   "metric": "category_matrix.months.10.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "2",
+   "value": 2
+  },
+  "categories-from-extremely-wet-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.10.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "3",
+   "value": 3
+  },
+  "categories-from-extremely-wet-to-mild-drought": {
+   "metric": "category_matrix.months.10.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extremely-wet-to-moderate-drought": {
+   "metric": "category_matrix.months.10.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extremely-wet-to-moderately-wet": {
+   "metric": "category_matrix.months.10.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extremely-wet-to-near-normal": {
+   "metric": "category_matrix.months.10.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "18",
+   "value": 18
+  },
+  "categories-from-extremely-wet-to-severe-drought": {
+   "metric": "category_matrix.months.10.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extremely-wet-to-slightly-wet": {
+   "metric": "category_matrix.months.10.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-extremely-wet-to-very-wet": {
+   "metric": "category_matrix.months.10.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "86",
+   "value": 86
+  },
+  "categories-from-incipient-drought-to-extreme-drought": {
+   "metric": "category_matrix.months.4.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-drought-to-extremely-wet": {
+   "metric": "category_matrix.months.4.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-drought-to-incipient-drought": {
+   "metric": "category_matrix.months.4.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "48,396",
+   "value": 48396
+  },
+  "categories-from-incipient-drought-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.4.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "72",
+   "value": 72
+  },
+  "categories-from-incipient-drought-to-mild-drought": {
+   "metric": "category_matrix.months.4.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "3",
+   "value": 3
+  },
+  "categories-from-incipient-drought-to-moderate-drought": {
+   "metric": "category_matrix.months.4.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-drought-to-moderately-wet": {
+   "metric": "category_matrix.months.4.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "3",
+   "value": 3
+  },
+  "categories-from-incipient-drought-to-near-normal": {
+   "metric": "category_matrix.months.4.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "2,331",
+   "value": 2331
+  },
+  "categories-from-incipient-drought-to-severe-drought": {
+   "metric": "category_matrix.months.4.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-drought-to-slightly-wet": {
+   "metric": "category_matrix.months.4.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "19",
+   "value": 19
+  },
+  "categories-from-incipient-drought-to-very-wet": {
+   "metric": "category_matrix.months.4.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-wet-spell-to-extreme-drought": {
+   "metric": "category_matrix.months.6.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-wet-spell-to-extremely-wet": {
+   "metric": "category_matrix.months.6.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-wet-spell-to-incipient-drought": {
+   "metric": "category_matrix.months.6.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "81",
+   "value": 81
+  },
+  "categories-from-incipient-wet-spell-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.6.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "35,753",
+   "value": 35753
+  },
+  "categories-from-incipient-wet-spell-to-mild-drought": {
+   "metric": "category_matrix.months.6.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "11",
+   "value": 11
+  },
+  "categories-from-incipient-wet-spell-to-moderate-drought": {
+   "metric": "category_matrix.months.6.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-wet-spell-to-moderately-wet": {
+   "metric": "category_matrix.months.6.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-wet-spell-to-near-normal": {
+   "metric": "category_matrix.months.6.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1,765",
+   "value": 1765
+  },
+  "categories-from-incipient-wet-spell-to-severe-drought": {
+   "metric": "category_matrix.months.6.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-incipient-wet-spell-to-slightly-wet": {
+   "metric": "category_matrix.months.6.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "9",
+   "value": 9
+  },
+  "categories-from-incipient-wet-spell-to-very-wet": {
+   "metric": "category_matrix.months.6.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-mild-drought-to-extreme-drought": {
+   "metric": "category_matrix.months.3.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-mild-drought-to-extremely-wet": {
+   "metric": "category_matrix.months.3.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-mild-drought-to-incipient-drought": {
+   "metric": "category_matrix.months.3.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1,215",
+   "value": 1215
+  },
+  "categories-from-mild-drought-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.3.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "13",
+   "value": 13
+  },
+  "categories-from-mild-drought-to-mild-drought": {
+   "metric": "category_matrix.months.3.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "80,156",
+   "value": 80156
+  },
+  "categories-from-mild-drought-to-moderate-drought": {
+   "metric": "category_matrix.months.3.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1",
+   "value": 1
+  },
+  "categories-from-mild-drought-to-moderately-wet": {
+   "metric": "category_matrix.months.3.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-mild-drought-to-near-normal": {
+   "metric": "category_matrix.months.3.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "183",
+   "value": 183
+  },
+  "categories-from-mild-drought-to-severe-drought": {
+   "metric": "category_matrix.months.3.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-mild-drought-to-slightly-wet": {
+   "metric": "category_matrix.months.3.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "10",
+   "value": 10
+  },
+  "categories-from-mild-drought-to-very-wet": {
+   "metric": "category_matrix.months.3.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-moderate-drought-to-extreme-drought": {
+   "metric": "category_matrix.months.2.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-moderate-drought-to-extremely-wet": {
+   "metric": "category_matrix.months.2.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-moderate-drought-to-incipient-drought": {
+   "metric": "category_matrix.months.2.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "8",
+   "value": 8
+  },
+  "categories-from-moderate-drought-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.2.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "5",
+   "value": 5
+  },
+  "categories-from-moderate-drought-to-mild-drought": {
+   "metric": "category_matrix.months.2.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "555",
+   "value": 555
+  },
+  "categories-from-moderate-drought-to-moderate-drought": {
+   "metric": "category_matrix.months.2.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "53,665",
+   "value": 53665
+  },
+  "categories-from-moderate-drought-to-moderately-wet": {
+   "metric": "category_matrix.months.2.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-moderate-drought-to-near-normal": {
+   "metric": "category_matrix.months.2.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "31",
+   "value": 31
+  },
+  "categories-from-moderate-drought-to-severe-drought": {
+   "metric": "category_matrix.months.2.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1",
+   "value": 1
+  },
+  "categories-from-moderate-drought-to-slightly-wet": {
+   "metric": "category_matrix.months.2.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1",
+   "value": 1
+  },
+  "categories-from-moderate-drought-to-very-wet": {
+   "metric": "category_matrix.months.2.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-moderately-wet-to-extreme-drought": {
+   "metric": "category_matrix.months.8.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-moderately-wet-to-extremely-wet": {
+   "metric": "category_matrix.months.8.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-moderately-wet-to-incipient-drought": {
+   "metric": "category_matrix.months.8.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "15",
+   "value": 15
+  },
+  "categories-from-moderately-wet-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.8.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "21",
+   "value": 21
+  },
+  "categories-from-moderately-wet-to-mild-drought": {
+   "metric": "category_matrix.months.8.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1",
+   "value": 1
+  },
+  "categories-from-moderately-wet-to-moderate-drought": {
+   "metric": "category_matrix.months.8.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-moderately-wet-to-moderately-wet": {
+   "metric": "category_matrix.months.8.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "57,194",
+   "value": 57194
+  },
+  "categories-from-moderately-wet-to-near-normal": {
+   "metric": "category_matrix.months.8.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "55",
+   "value": 55
+  },
+  "categories-from-moderately-wet-to-severe-drought": {
+   "metric": "category_matrix.months.8.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-moderately-wet-to-slightly-wet": {
+   "metric": "category_matrix.months.8.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "539",
+   "value": 539
+  },
+  "categories-from-moderately-wet-to-very-wet": {
+   "metric": "category_matrix.months.8.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "2",
+   "value": 2
+  },
+  "categories-from-near-normal-to-extreme-drought": {
+   "metric": "category_matrix.months.5.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-near-normal-to-extremely-wet": {
+   "metric": "category_matrix.months.5.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-near-normal-to-incipient-drought": {
+   "metric": "category_matrix.months.5.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "528",
+   "value": 528
+  },
+  "categories-from-near-normal-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.5.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "529",
+   "value": 529
+  },
+  "categories-from-near-normal-to-mild-drought": {
+   "metric": "category_matrix.months.5.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "9",
+   "value": 9
+  },
+  "categories-from-near-normal-to-moderate-drought": {
+   "metric": "category_matrix.months.5.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-near-normal-to-moderately-wet": {
+   "metric": "category_matrix.months.5.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "4",
+   "value": 4
+  },
+  "categories-from-near-normal-to-near-normal": {
+   "metric": "category_matrix.months.5.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "67,070",
+   "value": 67070
+  },
+  "categories-from-near-normal-to-severe-drought": {
+   "metric": "category_matrix.months.5.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-near-normal-to-slightly-wet": {
+   "metric": "category_matrix.months.5.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "14",
+   "value": 14
+  },
+  "categories-from-near-normal-to-very-wet": {
+   "metric": "category_matrix.months.5.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-severe-drought-to-extreme-drought": {
+   "metric": "category_matrix.months.1.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-severe-drought-to-extremely-wet": {
+   "metric": "category_matrix.months.1.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-severe-drought-to-incipient-drought": {
+   "metric": "category_matrix.months.1.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-severe-drought-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.1.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "3",
+   "value": 3
+  },
+  "categories-from-severe-drought-to-mild-drought": {
+   "metric": "category_matrix.months.1.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-severe-drought-to-moderate-drought": {
+   "metric": "category_matrix.months.1.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "220",
+   "value": 220
+  },
+  "categories-from-severe-drought-to-moderately-wet": {
+   "metric": "category_matrix.months.1.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-severe-drought-to-near-normal": {
+   "metric": "category_matrix.months.1.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "14",
+   "value": 14
+  },
+  "categories-from-severe-drought-to-severe-drought": {
+   "metric": "category_matrix.months.1.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "27,947",
+   "value": 27947
+  },
+  "categories-from-severe-drought-to-slightly-wet": {
+   "metric": "category_matrix.months.1.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-severe-drought-to-very-wet": {
+   "metric": "category_matrix.months.1.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-slightly-wet-to-extreme-drought": {
+   "metric": "category_matrix.months.7.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-slightly-wet-to-extremely-wet": {
+   "metric": "category_matrix.months.7.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-slightly-wet-to-incipient-drought": {
+   "metric": "category_matrix.months.7.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "38",
+   "value": 38
+  },
+  "categories-from-slightly-wet-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.7.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "900",
+   "value": 900
+  },
+  "categories-from-slightly-wet-to-mild-drought": {
+   "metric": "category_matrix.months.7.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "12",
+   "value": 12
+  },
+  "categories-from-slightly-wet-to-moderate-drought": {
+   "metric": "category_matrix.months.7.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-slightly-wet-to-moderately-wet": {
+   "metric": "category_matrix.months.7.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "2",
+   "value": 2
+  },
+  "categories-from-slightly-wet-to-near-normal": {
+   "metric": "category_matrix.months.7.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "180",
+   "value": 180
+  },
+  "categories-from-slightly-wet-to-severe-drought": {
+   "metric": "category_matrix.months.7.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-slightly-wet-to-slightly-wet": {
+   "metric": "category_matrix.months.7.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "72,641",
+   "value": 72641
+  },
+  "categories-from-slightly-wet-to-very-wet": {
+   "metric": "category_matrix.months.7.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-very-wet-to-extreme-drought": {
+   "metric": "category_matrix.months.9.0",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-very-wet-to-extremely-wet": {
+   "metric": "category_matrix.months.9.10",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "2",
+   "value": 2
+  },
+  "categories-from-very-wet-to-incipient-drought": {
+   "metric": "category_matrix.months.9.4",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "10",
+   "value": 10
+  },
+  "categories-from-very-wet-to-incipient-wet-spell": {
+   "metric": "category_matrix.months.9.6",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "1",
+   "value": 1
+  },
+  "categories-from-very-wet-to-mild-drought": {
+   "metric": "category_matrix.months.9.3",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-very-wet-to-moderate-drought": {
+   "metric": "category_matrix.months.9.2",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-very-wet-to-moderately-wet": {
+   "metric": "category_matrix.months.9.8",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "240",
+   "value": 240
+  },
+  "categories-from-very-wet-to-near-normal": {
+   "metric": "category_matrix.months.9.5",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "25",
+   "value": 25
+  },
+  "categories-from-very-wet-to-severe-drought": {
+   "metric": "category_matrix.months.9.1",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-from-very-wet-to-slightly-wet": {
+   "metric": "category_matrix.months.9.7",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "3",
+   "value": 3
+  },
+  "categories-from-very-wet-to-very-wet": {
+   "metric": "category_matrix.months.9.9",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "32,694",
+   "value": 32694
   },
   "categories-over-0.005": {
    "metric": "over.0.005",
@@ -1102,6 +2166,20 @@
    "text": "2902",
    "value": "2902"
   },
+  "categories-t-all-but-months-left": {
+   "metric": "single_rules.rules.T.all_but_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "766",
+   "value": 766
+  },
+  "categories-t-all-but-months-new": {
+   "metric": "single_rules.rules.T.all_but_this_changed.months_new",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "20",
+   "value": 20
+  },
   "categories-t-episodes-remaining": {
    "metric": "single_rules.rules.T.all_but_this_changed.episodes_remaining",
    "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
@@ -1116,6 +2194,34 @@
    "text": "0",
    "value": 0
   },
+  "categories-t-only-months-left": {
+   "metric": "single_rules.rules.T.only_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "33,213",
+   "value": 33213
+  },
+  "categories-t-only-months-new": {
+   "metric": "single_rules.rules.T.only_this_changed.months_new",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-tol-all-but-months-left": {
+   "metric": "single_rules.rules.Tol.all_but_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-tol-all-but-months-new": {
+   "metric": "single_rules.rules.Tol.all_but_this_changed.months_new",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
   "categories-tol-episodes-remaining": {
    "metric": "single_rules.rules.Tol.all_but_this_changed.episodes_remaining",
    "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
@@ -1125,6 +2231,20 @@
   },
   "categories-tol-episodes-removed": {
    "metric": "single_rules.rules.Tol.only_this_changed.episodes_removed",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "0",
+   "value": 0
+  },
+  "categories-tol-only-months-left": {
+   "metric": "single_rules.rules.Tol.only_this_changed.months_left",
+   "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
+   "study": "palmer-recursion-categories",
+   "text": "33,213",
+   "value": 33213
+  },
+  "categories-tol-only-months-new": {
+   "metric": "single_rules.rules.Tol.only_this_changed.months_new",
    "source": "intercomparison/studies/palmer-recursion-categories/results/categories.json",
    "study": "palmer-recursion-categories",
    "text": "0",
@@ -1468,6 +2588,15 @@
    "text": "100,342",
    "value": 100342
   },
+  "diverge-drought-2-others": {
+   "derived": "months - post_hoc.drought_classes.-2.months",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "428,042",
+   "value": 428042
+  },
   "diverge-drought-3-enter": {
    "metric": "post_hoc.drought_classes.-3.enter",
    "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
@@ -1649,6 +2778,13 @@
    "text": "4.0",
    "value": 0.040083
   },
+  "diverge-h5-threshold-alone": {
+   "metric": "post_hoc.h5.threshold_alone",
+   "source": "docs/research/reference-papers/palmer-recursion-divergence-results.json",
+   "study": "refimpl-29-divergence",
+   "text": "9,082",
+   "value": 9082
+  },
   "diverge-h5-threshold-alone-share": {
    "derived": "post_hoc.h5.threshold_alone over disagreeing",
    "sources": [
@@ -1789,6 +2925,24 @@
    "text": "6.3",
    "value": 0.06285769440406977
   },
+  "diverge-with-c-episodes": {
+   "derived": "sum of attribution.episodes_by_label over A+C, C, E+A+C, E+C, E+T+C",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "68",
+   "value": 68
+  },
+  "diverge-with-c-months": {
+   "derived": "sum of attribution.months_by_label over A+C, C, E+A+C, E+C, E+T+C",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "677",
+   "value": 677
+  },
   "diverge-with-t-episodes": {
    "derived": "sum of attribution.episodes_by_label over E+T, E+T+A, E+T+C",
    "sources": [
@@ -1797,6 +2951,15 @@
    "study": "refimpl-29-divergence",
    "text": "90",
    "value": 90
+  },
+  "diverge-with-t-months": {
+   "derived": "sum of attribution.months_by_label over E+T, E+T+A, E+T+C",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence-results.json"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "1,127",
+   "value": 1127
   },
   "divisions": {
    "metric": "divisions",
@@ -1823,11 +2986,36 @@
    "text": "\\ensuremath{5.5\\times10^{-12}}",
    "value": 5.516476164757478e-12
   },
+  "fidelity-single-division": {
+   "metric": "pdi_f_builds.single_vs_double_per_process.pdsi.worst_division",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "0907",
+   "value": "0907"
+  },
+  "fidelity-single-first": {
+   "derived": "pdi_f_builds.worst_pdsi_division_single_vs_double.first_year and first_month, in words",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json"
+   ],
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "May 1915",
+   "value": "1915-05"
+  },
+  "fidelity-single-last": {
+   "derived": "pdi_f_builds.worst_pdsi_division_single_vs_double.last_year and last_month, in words",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json"
+   ],
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "June 1916",
+   "value": "1916-06"
+  },
   "fidelity-single-max": {
    "metric": "pdi_f_builds.single_vs_double_per_process.pdsi.max_abs",
    "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json",
    "study": "refimpl-46-pdi-fidelity",
-   "text": "1.1",
+   "text": "1.09",
    "value": 1.093886680693
   },
   "fidelity-single-months": {
@@ -1836,6 +3024,20 @@
    "study": "refimpl-46-pdi-fidelity",
    "text": "14",
    "value": 14
+  },
+  "fidelity-single-probability-double": {
+   "metric": "pdi_f_builds.worst_pdsi_division_single_vs_double.first_spell_state_difference.double.end_probability_percent",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "99.99997",
+   "value": 99.99996666419301
+  },
+  "fidelity-single-probability-single": {
+   "metric": "pdi_f_builds.worst_pdsi_division_single_vs_double.first_spell_state_difference.single.end_probability_percent",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/fidelity.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "100.00006",
+   "value": 100.0000564021966
   },
   "fidelity-stage-max-diff": {
    "derived": "Max per-process max_abs through Z",
@@ -2204,6 +3406,70 @@
    "text": "33",
    "value": 33
   },
+  "jk-driver-divisions": {
+   "derived": "the names in divisions",
+   "sources": [
+    "intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json"
+   ],
+   "study": "palmer-jonking93-variants",
+   "text": "0101, 0807 and 3904",
+   "value": [
+    "0101",
+    "0807",
+    "3904"
+   ]
+  },
+  "jk-driver-max": {
+   "metric": "largest.z",
+   "source": "intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json",
+   "study": "palmer-jonking93-variants",
+   "text": "\\ensuremath{2.8\\times10^{-14}}",
+   "value": 2.842170943040401e-14
+  },
+  "jk-largest-delta": {
+   "metric": "month.delta.package",
+   "source": "intercomparison/studies/palmer-jonking93-variants/results/largest-difference-v3.4.1.json",
+   "study": "palmer-jonking93-variants",
+   "text": "\\ensuremath{-361.85}",
+   "value": -361.851781
+  },
+  "jk-largest-division": {
+   "metric": "largest.division",
+   "source": "intercomparison/studies/palmer-jonking93-variants/results/largest-difference-v3.4.1.json",
+   "study": "palmer-jonking93-variants",
+   "text": "3904",
+   "value": "3904"
+  },
+  "jk-largest-floored": {
+   "metric": "the_month_with_the_loss_floored.own_recursion.difference",
+   "source": "intercomparison/studies/palmer-jonking93-variants/results/largest-difference-v3.4.1.json",
+   "study": "palmer-jonking93-variants",
+   "text": "0.07",
+   "value": 0.06878
+  },
+  "jk-largest-library": {
+   "metric": "largest.library.pdsi",
+   "source": "intercomparison/studies/palmer-jonking93-variants/results/largest-difference-v3.4.1.json",
+   "study": "palmer-jonking93-variants",
+   "text": "3.05",
+   "value": 3.047874
+  },
+  "jk-largest-month": {
+   "derived": "largest.month, in words",
+   "sources": [
+    "intercomparison/studies/palmer-jonking93-variants/results/largest-difference-v3.4.1.json"
+   ],
+   "study": "palmer-jonking93-variants",
+   "text": "December 1896",
+   "value": "1896-12"
+  },
+  "jk-largest-package": {
+   "metric": "largest.package.pdsi",
+   "source": "intercomparison/studies/palmer-jonking93-variants/results/largest-difference-v3.4.1.json",
+   "study": "palmer-jonking93-variants",
+   "text": "\\ensuremath{-35.29}",
+   "value": -35.29102
+  },
   "jk-loss-floored-library-mae": {
    "metric": "registered_inputs.loss_floored.library_recursion.median_division_mae",
    "source": "intercomparison/studies/palmer-jonking93-variants/results/variants.json",
@@ -2369,6 +3635,33 @@
    "text": "91",
    "value": 91
   },
+  "literature-coefficient-cases-within-first-bound": {
+   "derived": "Without it 90 of the 92 values lie inside, not 91",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "90",
+   "value": 90
+  },
+  "literature-iowa-long-run-length": {
+   "derived": "the 151 months outside 0.02 form 12 runs of consecutive months. Five runs of 13 months or longer hold 126 of them",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "13",
+   "value": 13
+  },
+  "literature-iowa-long-run-months": {
+   "derived": "the 151 months outside 0.02 form 12 runs of consecutive months. Five runs of 13 months or longer hold 126 of them",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "126",
+   "value": 126
+  },
   "literature-iowa-months": {
    "derived": "H7 full tables, secondary | Within 0.02 of the printed X in 235 of 396 central Iowa months from the d of Table 6, and in 245 of 396 with the two misprinted",
    "sources": [
@@ -2377,6 +3670,15 @@
    "study": "refimpl-28-literature",
    "text": "396",
    "value": 396
+  },
+  "literature-iowa-months-outside": {
+   "derived": "the 151 months outside 0.02 form 12 runs of consecutive months. Five runs of 13 months or longer hold 126 of them",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "151",
+   "value": 151
   },
   "literature-iowa-months-within": {
    "derived": "H7 full tables, secondary | Within 0.02 of the printed X in 235 of 396 central Iowa months from the d of Table 6, and in 245 of 396 with the two misprinted",
@@ -2423,6 +3725,15 @@
    "text": "9",
    "value": 9
   },
+  "literature-iowa-runs": {
+   "derived": "the 151 months outside 0.02 form 12 runs of consecutive months. Five runs of 13 months or longer hold 126 of them",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "12",
+   "value": 12
+  },
   "literature-iowa-threshold-months": {
    "derived": "H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months, and in 22 of 32 central Iowa months",
    "sources": [
@@ -2458,6 +3769,24 @@
    "study": "refimpl-28-literature",
    "text": "789",
    "value": 789
+  },
+  "literature-phat-months": {
+   "derived": "first-run bound is exceeded in 8 of the 36 months",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "36",
+   "value": 36
+  },
+  "literature-phat-months-over-first-bound": {
+   "derived": "first-run bound is exceeded in 8 of the 36 months",
+   "sources": [
+    "tests/fixture/palmer_literature/README.md"
+   ],
+   "study": "refimpl-28-literature",
+   "text": "8",
+   "value": 8
   },
   "literature-threshold-months": {
    "derived": "H7 establishment threshold | Where the pdi.f and Wells recursions differ by more than 0.02, the printed X is nearer the pdi.f recursion in 56 of 56 western Kansas months",
@@ -2586,6 +3915,29 @@
    "text": "10",
    "value": 10
   },
+  "matched-calendar-moved": {
+   "derived": "constants_and_calendar.rows.1998_28.resolved + constants_and_calendar.rows.1998_28.new",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "20",
+   "value": 20
+  },
+  "matched-calendar-new": {
+   "metric": "constants_and_calendar.rows.1998_28.new",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json",
+   "study": "palmer-matched-inputs",
+   "text": "4",
+   "value": 4
+  },
+  "matched-calendar-resolved": {
+   "metric": "constants_and_calendar.rows.1998_28.resolved",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json",
+   "study": "palmer-matched-inputs",
+   "text": "16",
+   "value": 16
+  },
   "matched-constants-and-revisions-mae": {
    "metric": "attribution.constants_and_revisions.median_division_mae",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
@@ -2656,6 +4008,32 @@
    "text": "6.02",
    "value": 6.021037
   },
+  "matched-constants-new": {
+   "metric": "constants_and_calendar.rows.2024_29.new",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json",
+   "study": "palmer-matched-inputs",
+   "text": "50",
+   "value": 50
+  },
+  "matched-constants-only-resolved": {
+   "derived": "months marked in 1998_29_formula and not in 2024_29",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/constants-calendar-months-v3.4.1.npz"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "71,807",
+   "value": 71807
+  },
+  "matched-constants-only-resolved-share": {
+   "derived": "months marked in 1998_29_formula and not in 2024_29 / constants_and_calendar.rows.1998_29_formula.over_0.05",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/constants-calendar-months-v3.4.1.npz",
+    "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "98.8",
+   "value": 0.9882467898872848
+  },
   "matched-constants-over": {
    "metric": "attribution.constants.over_0.05",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
@@ -2669,6 +4047,22 @@
    "study": "palmer-matched-inputs",
    "text": "524",
    "value": 524
+  },
+  "matched-constants-resolved": {
+   "metric": "constants_and_calendar.rows.2024_29.resolved",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json",
+   "study": "palmer-matched-inputs",
+   "text": "71,820",
+   "value": 71820
+  },
+  "matched-constants-resolved-share": {
+   "derived": "constants_and_calendar.rows.2024_29.resolved / constants_and_calendar.rows.1998_29.over_0.05",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "98.8",
+   "value": 0.9882488923136197
   },
   "matched-constants-revisions-and-length-mae": {
    "metric": "attribution.constants_revisions_and_length.median_division_mae",
@@ -2721,6 +4115,22 @@
    "text": "20",
    "value": 20
   },
+  "matched-formula-moved": {
+   "derived": "constants_and_calendar.rows.1998_29_formula.resolved + constants_and_calendar.rows.1998_29_formula.new",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "15",
+   "value": 15
+  },
+  "matched-formula-over": {
+   "metric": "constants_and_calendar.rows.1998_29_formula.over_0.05",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json",
+   "study": "palmer-matched-inputs",
+   "text": "72,661",
+   "value": 72661
+  },
   "matched-isolation-months": {
    "metric": "pdi_f.published.pdsi_1895-2022_where_the_processes_differ.months",
    "source": "intercomparison/studies/palmer-matched-inputs/results/ncei-programs.json",
@@ -2751,6 +4161,40 @@
    "text": "November 2026",
    "value": "2026-11"
   },
+  "matched-late-drier": {
+   "metric": "latest_months.pdsi.class_changes.as_computed.library_drier",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json",
+   "study": "palmer-matched-inputs",
+   "text": "92",
+   "value": 92
+  },
+  "matched-late-first": {
+   "derived": "first of latest_months.pdsi.months, in words",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "June 2025",
+   "value": "2025-06"
+  },
+  "matched-late-last": {
+   "derived": "last of latest_months.pdsi.months, in words",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "October 2026",
+   "value": "2026-10"
+  },
+  "matched-late-opposite": {
+   "derived": "latest_months.pdsi.months with class.as_computed and class.published of opposite sign",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "84",
+   "value": 84
+  },
   "matched-late-pdsi": {
    "metric": "over_published_precision.pdsi.months",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
@@ -2778,6 +4222,38 @@
    "study": "palmer-matched-inputs",
    "text": "3",
    "value": 3
+  },
+  "matched-late-same": {
+   "metric": "latest_months.pdsi.class_changes.as_computed.same",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json",
+   "study": "palmer-matched-inputs",
+   "text": "3",
+   "value": 3
+  },
+  "matched-late-share": {
+   "derived": "matched.whole_record.pdsi.over_0.05 / (record.division_months - matched.without_last_24_months.pdsi.months)",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/matched.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "1.7",
+   "value": 0.016593992248062017
+  },
+  "matched-late-wetter": {
+   "metric": "latest_months.pdsi.class_changes.as_computed.library_wetter",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json",
+   "study": "palmer-matched-inputs",
+   "text": "42",
+   "value": 42
+  },
+  "matched-late-window": {
+   "derived": "record.division_months - matched.without_last_24_months.pdsi.months",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/matched.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "8,256",
+   "value": 8256
   },
   "matched-months": {
    "metric": "matched.1895-2022.pdsi.months",
@@ -2814,6 +4290,13 @@
    "text": "3,536",
    "value": 3536
   },
+  "matched-pdi-nearer": {
+   "metric": "nearer_recursion.pdi_nearer",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "32,499",
+   "value": 32499
+  },
   "matched-pdi-nearer-share": {
    "metric": "nearer_recursion.pdi_nearer_share",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
@@ -2828,12 +4311,40 @@
    "text": "544,552",
    "value": 544552
   },
+  "matched-recursions-differ": {
+   "metric": "nearer_recursion.months",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "33,635",
+   "value": 33635
+  },
   "matched-rounding-pdsi": {
    "metric": "matched.1895-2022.pdsi.rounded_to_another_hundredth",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
    "study": "palmer-matched-inputs",
    "text": "36",
    "value": 36
+  },
+  "matched-rounding-phdi": {
+   "metric": "matched.1895-2022.phdi.rounded_to_another_hundredth",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "43",
+   "value": 43
+  },
+  "matched-rounding-pmdi": {
+   "metric": "matched.1895-2022.pmdi.rounded_to_another_hundredth",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "51",
+   "value": 51
+  },
+  "matched-rounding-z": {
+   "metric": "matched.1895-2022.z.rounded_to_another_hundredth",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "28",
+   "value": 28
   },
   "matched-to-2022-pdsi-mae": {
    "metric": "matched.1895-2022.pdsi.median_division_mae",
@@ -2847,6 +4358,13 @@
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
    "study": "palmer-matched-inputs",
    "text": "0.00500",
+   "value": 0.005002
+  },
+  "matched-to-2022-pdsi-max-d-long": {
+   "metric": "matched.1895-2022.pdsi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.005002",
    "value": 0.005002
   },
   "matched-to-2022-pdsi-over": {
@@ -2877,6 +4395,13 @@
    "text": "0.00500",
    "value": 0.005002
   },
+  "matched-to-2022-phdi-max-d-long": {
+   "metric": "matched.1895-2022.phdi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.005002",
+   "value": 0.005002
+  },
   "matched-to-2022-phdi-over": {
    "metric": "matched.1895-2022.phdi.over_0.05",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
@@ -2905,6 +4430,13 @@
    "text": "0.00500",
    "value": 0.005005
   },
+  "matched-to-2022-pmdi-max-d-long": {
+   "metric": "matched.1895-2022.pmdi.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.005005",
+   "value": 0.005005
+  },
   "matched-to-2022-pmdi-over": {
    "metric": "matched.1895-2022.pmdi.over_0.05",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
@@ -2931,6 +4463,13 @@
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
    "study": "palmer-matched-inputs",
    "text": "0.00500",
+   "value": 0.005002
+  },
+  "matched-to-2022-z-max-d-long": {
+   "metric": "matched.1895-2022.z.max_abs",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "0.005002",
    "value": 0.005002
   },
   "matched-to-2022-z-over": {
@@ -3080,12 +4619,46 @@
    "text": "181",
    "value": 181
   },
+  "matched-z-pdi-outside": {
+   "derived": "published_z.pdi.all_months: months - within_0.025",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/matched.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "1,389",
+   "value": 1389
+  },
+  "matched-z-pdi-outside-before": {
+   "derived": "published_z.pdi.before_last_24_months: months - within_0.025",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/matched.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "778",
+   "value": 778
+  },
+  "matched-z-pdi-outside-late": {
+   "derived": "published_z.pdi: the first difference less the second",
+   "sources": [
+    "intercomparison/studies/palmer-matched-inputs/results/matched.json"
+   ],
+   "study": "palmer-matched-inputs",
+   "text": "611",
+   "value": 611
+  },
   "matched-z-pdi-share": {
    "metric": "published_z.pdi.all_months.share",
    "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
    "study": "palmer-matched-inputs",
    "text": "99.7",
    "value": 0.997371
+  },
+  "matched-z-pdi-within": {
+   "metric": "published_z.pdi.all_months.within_0.025",
+   "source": "intercomparison/studies/palmer-matched-inputs/results/matched.json",
+   "study": "palmer-matched-inputs",
+   "text": "526,995",
+   "value": 526995
   },
   "matched-z-wells-share": {
    "metric": "published_z.wells.all_months.share",
@@ -3114,6 +4687,96 @@
    "study": "palmer-matched-inputs",
    "text": "86.2",
    "value": 0.86246
+  },
+  "order-4508-first-max": {
+   "metric": "runs.0.divisions.4509.pdsi.max_abs",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "3.86",
+   "value": 3.863365
+  },
+  "order-4508-first-months": {
+   "metric": "runs.0.divisions.4509.pdsi.months_over_1e-6",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "53",
+   "value": 53
+  },
+  "order-4509-first-max": {
+   "metric": "runs.1.divisions.4508.pdsi.max_abs",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "0.44",
+   "value": 0.438842
+  },
+  "order-4509-first-months": {
+   "metric": "runs.1.divisions.4508.pdsi.months_over_1e-6",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "21",
+   "value": 21
+  },
+  "order-division-1": {
+   "metric": "runs.0.order.0",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "4508",
+   "value": "4508"
+  },
+  "order-division-2": {
+   "metric": "runs.1.order.0",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "4509",
+   "value": "4509"
+  },
+  "order-gfortran": {
+   "derived": "the version in program.gfortran",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json"
+   ],
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "16.2.0",
+   "value": "16.2.0"
+  },
+  "order-reads": {
+   "metric": "all_divisions.unassigned_reads.reads",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "20,859",
+   "value": 20859
+  },
+  "order-reads-back": {
+   "derived": "largest key of all_divisions.unassigned_reads.by_divisions_back",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json"
+   ],
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "12",
+   "value": 12
+  },
+  "order-reads-earlier": {
+   "derived": "sum of all_divisions.unassigned_reads.by_divisions_back from 2 on",
+   "sources": [
+    "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json"
+   ],
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "6,247",
+   "value": 6247
+  },
+  "order-reads-previous": {
+   "metric": "all_divisions.unassigned_reads.by_divisions_back.1",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "14,489",
+   "value": 14489
+  },
+  "order-reads-unwritten": {
+   "metric": "all_divisions.unassigned_reads.never_written",
+   "source": "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json",
+   "study": "refimpl-46-pdi-fidelity",
+   "text": "123",
+   "value": 123
   },
   "parity-divisions": {
    "metric": "divisions_count",
@@ -4372,6 +6035,56 @@
    "study": "refimpl-26-provenance",
    "text": "23",
    "value": 23
+  },
+  "rebuilt-labels-moved": {
+   "metric": "arrays.difference_classes_that_moved",
+   "source": "intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json",
+   "study": "palmer-jonking93-variants",
+   "text": "7",
+   "value": 7
+  },
+  "rebuilt-max-d": {
+   "metric": "arrays.largest_difference.difference",
+   "source": "intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json",
+   "study": "palmer-jonking93-variants",
+   "text": "\\ensuremath{6.5\\times10^{-6}}",
+   "value": 6.510416666674623e-06
+  },
+  "recursion-half-life": {
+   "derived": "ln(1/2) / ln(0.897), in months",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence.md"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "6.4",
+   "value": 6.376733198567016
+  },
+  "recursion-rounding-limit": {
+   "derived": "0.005 / 3 / (1 - 0.897), its sum over any number of months",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence.md"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "0.016",
+   "value": 0.01618122977346279
+  },
+  "recursion-rounding-step": {
+   "derived": "0.005 / 3, the rounding of Z in one month of X",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence.md"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "0.0017",
+   "value": 0.0016666666666666668
+  },
+  "recursion-rounding-total": {
+   "derived": "that sum and the 0.005 of a rounded PDSI",
+   "sources": [
+    "docs/research/reference-papers/palmer-recursion-divergence.md"
+   ],
+   "study": "refimpl-29-divergence",
+   "text": "0.021",
+   "value": 0.02118122977346279
   }
  },
  "generated_by": "intercomparison/figures/make.py",
@@ -4437,12 +6150,28 @@
    "sha256": "430f1cd9d0e142fb329451e1f3b4350aebea0c3e833b20aa9a191cc872102762",
    "study": "refimpl-29-divergence"
   },
+  "docs/research/reference-papers/palmer-recursion-divergence.md": {
+   "sha256": "f35fb7533855d078df524908aa0797b49c9558f6125a7faab327e268afbed15e",
+   "study": "refimpl-29-divergence"
+  },
+  "intercomparison/studies/palmer-jonking93-variants/results/entry-point-v3.4.1.json": {
+   "sha256": "a650ee9e8da6ec698073fab4ed1a5565eee7539a29c3901c4d80027fcf3acb3d",
+   "study": "palmer-jonking93-variants"
+  },
+  "intercomparison/studies/palmer-jonking93-variants/results/largest-difference-v3.4.1.json": {
+   "sha256": "2bc5343b37508fcbbeb2b68e8a73a259e4886ec73cfc4e89f8a3738a4189b2d9",
+   "study": "palmer-jonking93-variants"
+  },
   "intercomparison/studies/palmer-jonking93-variants/results/variants.json": {
    "sha256": "93a754e79c8200bacebd65dc71514e13bcf2e4ffcf1ad9db6d5bbd87e641315d",
    "study": "palmer-jonking93-variants"
   },
   "intercomparison/studies/palmer-matched-inputs/results/calibration.json": {
    "sha256": "1d639876d401c3419ede26e8d70641b6a22a5488b7440f2290e563c5c3bb31d6",
+   "study": "palmer-matched-inputs"
+  },
+  "intercomparison/studies/palmer-matched-inputs/results/constants-calendar-months-v3.4.1.npz": {
+   "sha256": "fe04c519f4e601ce3e76f073556537a13ab89536cbe321dfd6ac053aad32b1be",
    "study": "palmer-matched-inputs"
   },
   "intercomparison/studies/palmer-matched-inputs/results/matched.json": {
@@ -4453,6 +6182,10 @@
    "sha256": "9ed11d607366a04ae1ae8142b67292ded488e0b1f57e12eb437c4eac71e1b9f2",
    "study": "palmer-matched-inputs"
   },
+  "intercomparison/studies/palmer-matched-inputs/results/posthoc-v3.4.1.json": {
+   "sha256": "f786b2255bf9bc55e903e1c7a07fce5e6e24afcd22c941f704e672d612d7d12e",
+   "study": "palmer-matched-inputs"
+  },
   "intercomparison/studies/palmer-recursion-categories/results/categories.json": {
    "harness_commit": "7cb039c07a09ac009131af0e5e261718b8f6e14d",
    "sha256": "beeaea002b490272e9362808c8daf96ae21b60a405eacbe90ba5e708590bbbb2",
@@ -4460,6 +6193,10 @@
   },
   "intercomparison/studies/refimpl-31-palmer/results/attribution.json": {
    "sha256": "5dd3d1503e3013003bfaf849ab9b2eeb23fe097498eb4f0907ca988ec0ddc6cf",
+   "study": "refimpl-31-palmer"
+  },
+  "intercomparison/studies/refimpl-31-palmer/results/category-rule-v3.4.1.json": {
+   "sha256": "e2e85f6c71248ed32691cde2ec356f19b6de9f2ce637d458ac947f09a11f2a12",
    "study": "refimpl-31-palmer"
   },
   "intercomparison/studies/refimpl-31-palmer/results/exploratory-pdi-per-process.json": {
@@ -4514,6 +6251,10 @@
    "harness_commit": "5a1e69d03c903c4cbed497ab6dae42d1532c4df8",
    "sha256": "455bf8c1ac3d60e19f0338999d852d74a68b46dd0dde80e7db3871b0faf281a4",
    "study": "refimpl-48-isolation"
+  },
+  "intercomparison/studies/refimpl-46-pdi-fidelity/results/order-pair-v3.4.1.json": {
+   "sha256": "83d19d106d0cef9a2a436cf20ff25050ccb411c59a8317c6cedf0630b7b03b15",
+   "study": "refimpl-46-pdi-fidelity"
   },
   "tests/fixture/nclimdiv/divisions.json": {
    "sha256": "1e2a807c89cfde40fe5472d27c4b0112c401ae3059451a1eeb37e36fde0ec766",

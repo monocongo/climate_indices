@@ -16,7 +16,12 @@ import numpy as np
 import xarray as xr
 
 from climate_indices import compute, energy, fire, flood, provenance, utils
-from climate_indices._cli import _add_common_spi_arguments, _open_with_default_chunks
+from climate_indices._cli import (
+    _add_common_spi_arguments,
+    _dask_workers,
+    _open_with_default_chunks,
+    _worker_count,
+)
 from climate_indices._cli_output import build_index_attrs, hdf5_engine, write_netcdf_atomic
 from climate_indices._cli_transport import (
     LATITUDE_ARRAY_KEY,
@@ -181,10 +186,10 @@ class _ComputeContext:
         inputs: dict[str, Any] = dict(self.input_records)
         if self.prepared is not None and self.request.var_name_awc is not None:
             # unit conversion rewrote the AWC values in place, not its attributes
-            inputs["awc"] = provenance.with_source(
+            inputs["awc"] = provenance.label_opened_input(
                 self.prepared[self.request.var_name_awc],
                 uri=self.request.netcdf_awc,
-                dataset_attributes=self.prepared.attrs,
+                opened=self.prepared,
             )
         parameters = dict(self.arguments)
         if self.request.index in ("spi", "spei") and self.request.var_name_precip is not None:
@@ -959,17 +964,18 @@ _INPUT_ROLES = (
 
 
 def _snapshot_inputs(
-    request: _IndexRequest, dataset: xr.Dataset, first_file: str
+    request: _IndexRequest, dataset: xr.Dataset, opened_files: Mapping[str, xr.Dataset]
 ) -> dict[str, provenance.InputSnapshot]:
     """
     Describe each input as opened, for the outputs' provenance records.
 
-    ``open_mfdataset`` keeps the first file's global attributes, so only an input
-    read from that file records them.
+    ``open_mfdataset`` keeps only the first file's global attributes, and the first
+    copy's attributes for a variable that several files hold, so each file's own
+    dataset is passed in.
 
     param request: the index request being computed
     param dataset: the opened, trimmed inputs
-    param first_file: the file whose global attributes the dataset carries
+    param opened_files: each file's own dataset, by path
     return: each input's description by role
     """
     records: dict[str, provenance.InputSnapshot] = {}
@@ -977,12 +983,12 @@ def _snapshot_inputs(
         path, var_name = getattr(request, file_field), getattr(request, var_field)
         if path is None or var_name is None or var_name not in dataset:
             continue
-        labeled = provenance.with_source(
-            dataset[var_name], uri=path, dataset_attributes=dataset.attrs if path == first_file else None
-        )
+        labeled = provenance.label_opened_input(dataset[var_name], uri=path, opened=opened_files.get(path))
         records[role] = provenance.snapshot_input(labeled)
-    if request.index == "pet":
-        latitude = provenance.with_source(dataset["lat"], uri=request.netcdf_temp, dataset_attributes=dataset.attrs)
+    if request.index == "pet" and request.netcdf_temp is not None:
+        latitude = provenance.label_opened_input(
+            dataset["lat"], uri=request.netcdf_temp, opened=opened_files.get(request.netcdf_temp)
+        )
         records["latitude"] = provenance.snapshot_input(latitude)
     return records
 
@@ -1161,7 +1167,16 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
     # Since multiple variables can be in the same file, de-duplicate the
     # filelist, preserving its order so that the variable whose chunk sizes
     # get copied doesn't depend on set iteration order.
-    dataset = xr.open_mfdataset(list(dict.fromkeys(files)), chunks=chunks)
+    files = list(dict.fromkeys(files))
+    # combining the files loses attributes, so keep each file's own dataset for the
+    # provenance records; preprocess runs once per file, in the order of the list
+    opened_files: list[xr.Dataset] = []
+
+    def _keep_opened_file(opened: xr.Dataset) -> xr.Dataset:
+        opened_files.append(opened)
+        return opened
+
+    dataset = xr.open_mfdataset(files, chunks=chunks, preprocess=_keep_opened_file)
 
     output_chunksizes: tuple[int, ...] = ()
     chunksizes_dims: tuple[Any, ...] = ()
@@ -1171,7 +1186,7 @@ def _compute_write_index(request: _IndexRequest, transport: Transport) -> tuple[
     # trim out all data variables from the dataset except the ones we'll need
     dataset, input_var_names = _trim_to_input_variables(request, dataset)
     # before unit normalization replaces the inputs' own units
-    input_records = _snapshot_inputs(request, dataset, files[0])
+    input_records = _snapshot_inputs(request, dataset, dict(zip(files, opened_files, strict=False)))
 
     # Palmer takes monthly depths regardless of the declared periodicity, so it is
     # checked, and a per-day rate is rejected for it, on the same path as a monthly index
@@ -2050,15 +2065,16 @@ def _labeled_input(dataset: xr.Dataset, var_name: str, netcdf_file: str) -> xr.D
     Select an xarray-route input, labeled with its file and global attributes for provenance.
 
     A variable selected from a Dataset does not carry the Dataset's global
-    attributes, so the library could not record them otherwise. The copy is
-    shallow: the data stays lazy and keeps its encoding.
+    attributes, so the library could not record them otherwise. A label that
+    ``with_source()`` saved in the file is kept. The copy is shallow: the data
+    stays lazy and keeps its encoding.
 
     :param dataset: the opened input file
     :param var_name: the input variable
     :param netcdf_file: the file it was opened from
     :return: the labeled input variable
     """
-    return provenance.with_source(dataset[var_name], uri=netcdf_file, dataset_attributes=dataset.attrs)
+    return provenance.label_opened_input(dataset[var_name], uri=netcdf_file, opened=dataset)
 
 
 def _time_whole_chunks(input_type: DatasetLayout) -> dict[str, Any]:
@@ -2944,21 +2960,17 @@ def process_climate_indices(
         # validate the arguments and determine the input type
         input_type = _validate_args(arguments)
 
-        if arguments.multiprocessing == "single":
-            processes = 1
-        elif arguments.multiprocessing == "all":
-            processes = multiprocessing.cpu_count()
-        else:  # default ("all_but_one")
-            processes = multiprocessing.cpu_count() - 1
-
         # a fresh transport per invocation, so result storage retained from an
         # earlier invocation in this process (with a possibly incompatible
         # shape) is never reused
-        transport = Transport(processes)
+        transport = Transport(_worker_count(arguments.multiprocessing, multiprocessing.cpu_count()))
 
-        # run every index behind the --index value, in pipeline order
-        for handler in _handlers_for_index(arguments.index):
-            handler.run(arguments, input_type, transport)
+        # apply the worker limit to the Dask-backed xarray indices as well as
+        # the shared-memory indices driven through Transport
+        with _dask_workers(arguments.multiprocessing):
+            # run every index behind the --index value, in pipeline order
+            for handler in _handlers_for_index(arguments.index):
+                handler.run(arguments, input_type, transport)
 
     except Exception:
         _logger.exception("Failed to complete", exc_info=True)
