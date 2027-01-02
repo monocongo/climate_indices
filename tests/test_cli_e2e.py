@@ -29,7 +29,7 @@ import pytest
 import xarray as xr
 
 from climate_indices import compute, utils
-from climate_indices.__main__ import _SPI_DISTRIBUTIONS, main
+from climate_indices.__main__ import _SPI_DISTRIBUTIONS, _same_cells, main
 from climate_indices.cf_metadata_registry import CF_METADATA
 from climate_indices.drought import indices, palmer
 from climate_indices.exceptions import InvalidArgumentError
@@ -45,6 +45,9 @@ _LONGITUDES = [250.0, 260.0]
 # float32 rounds all of these except 40.25, so a float32 file holds slightly different coordinates
 _FINE_LATITUDES = np.array([40.05, 40.15, 40.25])
 _FINE_LONGITUDES = np.array([-99.95, -99.85])
+# about 10 m apart, so neighboring cells differ by less than np.allclose's default relative tolerance
+_TEN_METER_LATITUDES = np.array([40.0, 40.0001, 40.0002])
+_TEN_METER_LONGITUDES = np.array([-100.0, -99.9999])
 
 # Runs the package as "python -m climate_indices" does, but always with two spawn workers:
 # fork workers inherit "__main__", and a one-CPU host uses no worker, so both hide the hang.
@@ -790,6 +793,47 @@ def test_a_pet_grid_shifted_by_half_a_cell_is_rejected(
     assert not list(tmp_path.glob("out*"))
 
 
+@pytest.mark.parametrize(
+    "displace", [lambda values: values + 0.0001, lambda values: values[::-1]], ids=["shift", "flip"]
+)
+@pytest.mark.parametrize(
+    ("displaced", "message"), [("lat", "non-matching latitudes"), ("lon", "non-matching longitudes")]
+)
+def test_a_pet_grid_displaced_by_whole_cells_is_rejected_on_a_very_fine_grid(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, displaced, message, displace
+):
+    """Inputs are paired by position, so a file whose rows are other cells must not pass as rounding."""
+    coords = {"lat": _TEN_METER_LATITUDES, "lon": _TEN_METER_LONGITUDES}
+    _write_grid(tmp_path / "precip.nc", _fine_grid(precips_mm_monthly, 0.8, 1.2), **coords)
+    coords[displaced] = displace(coords[displaced])
+    _write_grid(tmp_path / "pet.nc", _fine_grid(pet_thornthwaite_mm, 1.3, 0.7), var_name="pet", **coords)
+    arguments = _spei_arguments(tmp_path / "precip.nc", tmp_path / "out", "pet", tmp_path / "pet.nc")
+
+    with pytest.raises(ValueError, match=message):
+        main(arguments)
+
+    assert not list(tmp_path.glob("out*"))
+
+
+@pytest.mark.parametrize(
+    ("reference", "other", "expected"),
+    [
+        pytest.param(40.05 + 0.1 * np.arange(50), np.float32, True, id="float32-0.1deg"),
+        pytest.param(40.05 + np.arange(50) / 120, np.float32, True, id="float32-30arcsec"),
+        pytest.param(-99.95 + 0.0005 * np.arange(50), np.float32, True, id="float32-0.0005deg"),
+        pytest.param(-99.95 + 0.0001 * np.arange(50), np.float32, True, id="float32-0.0001deg"),
+        pytest.param(np.array([40.05]), np.float32, True, id="float32-single"),
+        pytest.param(np.array([40.05, 40.15]), lambda values: values[:1], False, id="fewer-cells"),
+        pytest.param(np.array([40.05]), lambda values: np.repeat(values, 2), False, id="more-cells"),
+    ],
+)
+def test_same_cells_accepts_rounding_only(reference, other, expected):
+    other = other(reference)
+    assert _same_cells(reference=reference, other=other) is expected
+    # either file may be the rounded one
+    assert _same_cells(reference=other, other=reference) is expected
+
+
 def _length_in(values_inches, units):
     """Express values known in inches under the given length unit label."""
     return values_inches if units in ("inches", None) else values_inches * 25.4
@@ -965,6 +1009,28 @@ def test_palmers_uses_the_precipitation_grid_when_coordinates_differ_by_rounding
         for cell in np.ndindex(awc.shape):
             expected = compute_index(precips[cell], pet[cell], awc[cell], *years)[0]
             np.testing.assert_allclose(written[cell], expected, equal_nan=True, err_msg=f"{variable_name} cell {cell}")
+
+
+def test_palmers_rejects_an_awc_grid_shifted_by_one_cell_on_a_very_fine_grid(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm
+):
+    """AWC is read by position, so a shifted file would give each cell its neighbor's capacity."""
+    coords = {"lat": _TEN_METER_LATITUDES, "lon": _TEN_METER_LONGITUDES}
+    _write_grid(tmp_path / "precip.nc", _fine_grid(precips_mm_monthly, 0.8, 1.2), **coords)
+    _write_grid(tmp_path / "pet.nc", _fine_grid(pet_thornthwaite_mm, 1.3, 0.7), var_name="pet", **coords)
+    shifted = coords | {"lat": _TEN_METER_LATITUDES + 0.0001}
+    awc = xr.Dataset({"awc": (("lat", "lon"), np.full((3, 2), 5.0), {"units": "inches"})}, coords=shifted)
+    awc.to_netcdf(tmp_path / "awc.nc")
+    arguments = [
+        *_common_arguments("palmers", tmp_path / "precip.nc", tmp_path / "palmers"),
+        *("--netcdf_pet", str(tmp_path / "pet.nc"), "--var_name_pet", "pet"),
+        *("--netcdf_awc", str(tmp_path / "awc.nc"), "--var_name_awc", "awc"),
+    ]
+
+    with pytest.raises(ValueError, match="Precipitation and AWC variables contain non-matching latitudes"):
+        main(arguments)
+
+    assert not list(tmp_path.glob("palmers*"))
 
 
 def test_palmers_rejects_an_awc_variable_with_unsupported_units(

@@ -375,6 +375,25 @@ def _validate_pe_or_precipitation_input(args: argparse.Namespace) -> _InputConte
     )
 
 
+def _same_cells(reference: np.ndarray, other: np.ndarray) -> bool:
+    """
+    Tell whether two files' coordinates name the same cells in the same order.
+
+    The files are paired by position, so the coordinates may differ by rounding,
+    up to a tenth of the smallest grid spacing, and by nothing more: the default
+    relative tolerance of ``np.allclose`` spans whole cells of a very fine grid.
+
+    param reference: the precipitation file's coordinates along one dimension
+    param other: the other file's coordinates along that dimension
+    return: True if the coordinates differ by no more than rounding
+    """
+    # a single coordinate has no spacing to measure, and no other cell to be confused with
+    rtol = 0.0 if reference.size > 1 else 1e-5
+    return reference.shape == other.shape and np.allclose(
+        reference, other, rtol=rtol, atol=utils.get_tolerance(reference)
+    )
+
+
 def _validate_matching_input_file(
     context: _InputContext,
     label: str,
@@ -423,19 +442,11 @@ def _validate_matching_input_file(
         if context.input_type == DatasetLayout.GRID:
             assert context.latitudes is not None
             assert context.longitudes is not None
-            if not np.allclose(
-                context.latitudes,
-                dataset["lat"][:],
-                atol=utils.get_tolerance(context.latitudes),
-            ):
+            if not _same_cells(reference=context.latitudes, other=dataset["lat"].values):
                 msg = f"Precipitation and {label} variables contain non-matching latitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
-            if not np.allclose(
-                context.longitudes,
-                dataset["lon"][:],
-                atol=utils.get_tolerance(context.longitudes),
-            ):
+            if not _same_cells(reference=context.longitudes, other=dataset["lon"].values):
                 msg = f"Precipitation and {label} variables contain non-matching longitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
@@ -543,19 +554,11 @@ def _validate_awc_input(args: argparse.Namespace, context: _InputContext) -> Non
         if context.input_type == DatasetLayout.GRID:
             assert context.latitudes is not None
             assert context.longitudes is not None
-            if not np.allclose(
-                context.latitudes,
-                dataset_awc["lat"][:],
-                atol=utils.get_tolerance(context.latitudes),
-            ):
+            if not _same_cells(reference=context.latitudes, other=dataset_awc["lat"].values):
                 msg = "Precipitation and AWC variables contain non-matching latitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
-            if not np.allclose(
-                context.longitudes,
-                dataset_awc["lon"][:],
-                atol=utils.get_tolerance(context.longitudes),
-            ):
+            if not _same_cells(reference=context.longitudes, other=dataset_awc["lon"].values):
                 msg = "Precipitation and AWC variables contain non-matching longitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
@@ -2190,19 +2193,11 @@ class _KBDIAdapter(_IndexAdapter):
                 raise ValueError("the input latitudes were not validated")
             if context.longitudes is None:
                 raise ValueError("the input longitudes were not validated")
-            if not np.allclose(
-                context.latitudes,
-                dataset_temp["lat"][:],
-                atol=utils.get_tolerance(context.latitudes),
-            ):
+            if not _same_cells(reference=context.latitudes, other=dataset_temp["lat"].values):
                 msg = "Precipitation and temperature variables contain non-matching latitudes"
                 _logger.error(msg)
                 raise ValueError(msg)
-            if not np.allclose(
-                context.longitudes,
-                dataset_temp["lon"][:],
-                atol=utils.get_tolerance(context.longitudes),
-            ):
+            if not _same_cells(reference=context.longitudes, other=dataset_temp["lon"].values):
                 msg = "Precipitation and temperature variables contain non-matching longitudes"
                 _logger.error(msg)
                 raise ValueError(msg)

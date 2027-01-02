@@ -84,13 +84,13 @@ def _patch_open_dataset(monkeypatch, datasets):
     return original_open_dataset
 
 
-def _write_fine_grids(folder, temp_lat, temp_lon):
+def _write_fine_grids(folder, temp_lat, temp_lon, precip_lat=_FINE_LATITUDES, precip_lon=_FINE_LONGITUDES):
     """Write a precipitation and a time-first temperature file, and return their variables."""
     rng = np.random.default_rng(5)
     time = xr.date_range("1990-01-01", periods=_DAILY_PERIODS, freq="D")
     precip = xr.DataArray(
         rng.gamma(2.0, 2.0, (3, 2, _DAILY_PERIODS)),
-        coords={"lat": _FINE_LATITUDES, "lon": _FINE_LONGITUDES, "time": time},
+        coords={"lat": precip_lat, "lon": precip_lon, "time": time},
         dims=("lat", "lon", "time"),
         attrs={"units": "mm"},
         name="precip",
@@ -189,6 +189,28 @@ class TestKBDIValidation:
 
         with pytest.raises(ValueError, match=message):
             cli_main.process_climate_indices(_fine_grid_arguments(tmp_path))
+
+        assert not list(tmp_path.glob("out*"))
+
+    @pytest.mark.parametrize(
+        ("displaced", "message"), [("lat", "non-matching latitudes"), ("lon", "non-matching longitudes")]
+    )
+    @pytest.mark.parametrize(
+        "displace", [lambda values: values + 0.0001, lambda values: values[::-1]], ids=["shift", "flip"]
+    )
+    def test_rejects_a_temperature_grid_displaced_by_whole_cells_on_a_very_fine_grid(
+        self, tmp_path, displaced, message, displace
+    ):
+        """Cells about 10 m apart differ by less than np.allclose's default relative tolerance."""
+        precip = {"lat": np.array([40.0, 40.0001, 40.0002]), "lon": np.array([-100.0, -99.9999])}
+        temp = precip | {displaced: displace(precip[displaced])}
+        _write_fine_grids(
+            tmp_path, temp_lat=temp["lat"], temp_lon=temp["lon"], precip_lat=precip["lat"], precip_lon=precip["lon"]
+        )
+        arguments = _fine_grid_arguments(tmp_path)
+
+        with pytest.raises(ValueError, match=message):
+            cli_main.process_climate_indices(arguments)
 
         assert not list(tmp_path.glob("out*"))
 
