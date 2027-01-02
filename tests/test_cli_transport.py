@@ -286,8 +286,9 @@ def _raise_invalid_argument(item):
 
 def test_pool_keeps_a_kernel_error():
     """An exception raised in a worker reaches the caller whole, with the worker's traceback as its cause."""
+    executor = _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2)
     with pytest.raises(InvalidArgumentError, match="^bad scale$") as caught:
-        _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2).map(_raise_invalid_argument, [0, 1])
+        executor.map(_raise_invalid_argument, [0, 1])
 
     error = caught.value
     assert (error.argument_name, error.argument_value, error.valid_values) == ("scale", "0", "1-72")
@@ -327,9 +328,10 @@ def test_pool_leaves_no_worker_when_another_cannot_start(monkeypatch, start_meth
         started.append(process)
 
     monkeypatch.setattr(BaseProcess, "start", start_only_one)
+    executor = _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2)
     try:
         with pytest.raises(BlockingIOError, match="no more processes"):
-            _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2).map(_ignore, [0, 1])
+            executor.map(_ignore, [0, 1])
         (worker,) = started
         worker.join(timeout=10)
         assert not worker.is_alive()
