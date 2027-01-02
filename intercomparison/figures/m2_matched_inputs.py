@@ -177,7 +177,12 @@ def _check_posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, An
     moved = np.flatnonzero((months[FIRST_ROW] != months[CALENDAR_ROW]).any(axis=0))
     if {int(month) // 12 + int(marks["first_month"][:4]) for month in moved} != {1900, 1901}:
         raise SystemExit("the calendar alone moves months outside 1900 and 1901")
-    latest = posthoc["latest_months"]
+    _check_late_months(posthoc["latest_months"], record)
+    return months
+
+
+def _check_late_months(latest: dict[str, Any], record: dict[str, Any]) -> None:
+    """The late months of the post hoc record are those of matched.json, and no PHDI month changes its category."""
     for index in ("pdsi", "phdi"):
         listed = latest[index]["months"]
         over = [month for month in listed if abs(month["library"] - month["published"]) > 0.05]
@@ -188,7 +193,6 @@ def _check_posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, An
             raise SystemExit("the post hoc record lists other late divisions than matched.json")
     if any(latest["phdi"]["class_changes"]["as_computed"][way] for way in ("library_drier", "library_wetter")):
         raise SystemExit("a late PHDI month changes its category")
-    return months
 
 
 def _posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, Any], months: Mapping[str, np.ndarray]) -> None:
