@@ -485,7 +485,18 @@ def test_a_pearson_skew_the_cdf_cannot_score_is_not_usable(skew: float) -> None:
     parameters = {key: np.asarray(value) for key, value in {**_PEARSON, "prob_zero": 0.0, "skew": skew}.items()}
     inside = parameters["loc"] + np.sign(skew)
     assert np.isnan(pearson_family.cdf(np.atleast_1d(inside), parameters)).all()
-    assert not pearson_family.usable(parameters).any()
+    with np.errstate(all="raise"):  # the predicate itself must stay silent
+        assert not pearson_family.usable(parameters).any()
+
+
+@pytest.mark.parametrize("skew", [1e-200, -1e-200, 1e150, -1e150])
+def test_an_extreme_pearson_skew_the_cdf_can_score_is_usable(skew: float) -> None:
+    """A tiny skew is usable too, and testing it raises nothing under a strict error policy (#2099)."""
+    parameters = {key: np.asarray(value) for key, value in {**_PEARSON, "prob_zero": 0.0, "skew": skew}.items()}
+    inside = parameters["loc"] + np.sign(skew)
+    assert np.isfinite(pearson_family.cdf(np.atleast_1d(inside), parameters)).all()
+    with np.errstate(all="raise"):
+        assert pearson_family.usable(parameters).all()
 
 
 def test_pearson_usable_requires_a_fitted_step_and_a_finite_prob_zero() -> None:
