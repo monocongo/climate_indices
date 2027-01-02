@@ -1881,6 +1881,9 @@ class TestEndToEndIntegration:
         assert "actual_range" not in result.attrs
         # an inherited scale would contradict the one in the provenance record
         assert "output_scale" not in result.attrs
+        # a result that records no scale of its own keeps the input's
+        kept = xarray_adapter()(lambda values: values)(precipitation)
+        assert kept.attrs["output_scale"] == "normal"
         if cf_metadata is not None:
             assert result.attrs["long_name"] == cf_metadata["long_name"]
 
