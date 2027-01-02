@@ -85,8 +85,8 @@ Stored records retain their original implementation paths.
   Supplied `fitting_params` are recorded by identity: small arrays inline, larger
   ones by shape and dtype, never their full values.
 - `inputs`: one entry per input, by role (the function parameter name, or the
-  CLI role `precipitation`, `temperature`, `pet`, or `awc`). Energy elementwise
-  transforms use `primary`, `companion_1`, `companion_2`, and subsequent numbered
+  CLI role `precipitation`, `temperature`, `latitude`, `pet`, or `awc`). Energy
+  elementwise transforms use `primary`, `companion_1`, `companion_2`, and subsequent numbered
   roles in positional input order, not parameter names. Compound Dataset routes
   record no inputs; their `compound_manifest` attribute identifies the sources.
   See [Input metadata](#input-metadata).
@@ -153,10 +153,10 @@ never triggers a Dask computation.
   input's saved label names its own `source` (schema 1.1.0 and later).
 - `upstream`: when the input is itself a `climate_indices` output, a digest of
   its record (`record_id`, `created`, `operation`, `parameters`, the software
-  version and commit, and each input's `source`, `opened_file`, and `identifiers`)
-  followed by the digests of its own upstream steps. The chain is flattened and
-  deduplicated by `record_id`, so it does not nest and grows by one digest per
-  step, to at most 16.
+  version, commit, and dirty state, and each input's `role`, `variable`, `source`,
+  `opened_file`, and `identifiers`) followed by the digests of its own upstream
+  steps. The chain is flattened and deduplicated by `record_id`, so it does not
+  nest and grows by one digest per step, to at most 16.
 
 A variable selected from a Dataset does not carry the Dataset's global
 attributes. Use {func}`climate_indices.provenance.with_source` to add them, or to
