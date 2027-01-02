@@ -563,6 +563,101 @@ def test_spei_uses_provided_pet_file_and_matches_in_process_computation(
         np.testing.assert_allclose(dataset["spei_gamma_06"].values[0], expected, equal_nan=True)
 
 
+# What a file may hold besides the variable it is named for (#2095). Each case gives the input
+# that lacks a year, then the extra variables of precip.nc and of pet.nc as {name: (factor, units)}.
+_EXTRA_VARIABLE_CASES = {
+    "pet_copy_with_other_units": (None, {"pet": (1.0, "inches")}, {}),
+    "pet_copy_without_the_gap": ("pet", {"pet": (1.0, "mm")}, {}),
+    "pet_copy_with_other_numbers": (None, {"pet": (2.0, "mm")}, {}),
+    "both_files_hold_both": (None, {"pet": (1.0, "mm")}, {"precip": (1.0, "mm")}),
+    "precip_copy_without_the_gap": ("precip", {}, {"precip": (1.0, "mm")}),
+    "unrelated_variable_that_differs": (None, {"quality": (1.0, "1")}, {"quality": (2.0, "1")}),
+}
+
+
+def _add_variable(path, var_name, values, units) -> None:
+    """Add a variable to a file, on the dimensions of its precipitation or PET variable."""
+    dataset = xr.load_dataset(path)
+    own = dataset["precip" if "precip" in dataset else "pet"]
+    dataset[var_name] = (own.dims, np.reshape(values, own.shape), {"units": units})
+    dataset.to_netcdf(path)
+
+
+@pytest.mark.parametrize(
+    ("gap_in", "extra_in_precip", "extra_in_pet"),
+    _EXTRA_VARIABLE_CASES.values(),
+    ids=_EXTRA_VARIABLE_CASES.keys(),
+)
+@pytest.mark.parametrize(("write_input", "cells"), [(_write_grid, (2, 2)), (_write_divisions, (1,))])
+def test_spei_takes_each_input_only_from_the_file_named_for_it(
+    tmp_path, precips_mm_monthly, pet_thornthwaite_mm, write_input, cells, gap_in, extra_in_precip, extra_in_pet
+):
+    """Nothing else in either file changes the index, not even a copy of the other input (#2095)."""
+    complete = {
+        "precip": precips_mm_monthly.reshape(-1),
+        "pet": pet_thornthwaite_mm.reshape(-1),
+        "quality": np.ones(precips_mm_monthly.size),
+    }
+    inputs = {name: complete[name].copy() for name in ("precip", "pet")}
+    if gap_in is not None:
+        inputs[gap_in][1200:1212] = np.nan
+    for name, extra in (("precip", extra_in_precip), ("pet", extra_in_pet)):
+        write_input(tmp_path / f"{name}.nc", np.tile(inputs[name], (*cells, 1)), var_name=name)
+        for var_name, (factor, units) in extra.items():
+            _add_variable(tmp_path / f"{name}.nc", var_name, np.tile(complete[var_name] * factor, (*cells, 1)), units)
+
+    main(
+        [
+            *_common_arguments("spei", tmp_path / "precip.nc", tmp_path / "out"),
+            *("--scales", "3", "--netcdf_pet", str(tmp_path / "pet.nc"), "--var_name_pet", "pet"),
+        ]
+    )
+
+    expected = indices.spei(
+        precips_mm=inputs["precip"],
+        pet_mm=inputs["pet"],
+        scale=3,
+        distribution=indices.Distribution.gamma,
+        data_start_year=_DATA_START_YEAR,
+        calibration_year_initial=_CALIBRATION_START_YEAR,
+        calibration_year_final=_CALIBRATION_END_YEAR,
+        periodicity=compute.Periodicity.monthly,
+    )
+    with xr.open_dataset(tmp_path / "out_spei_gamma_03.nc") as dataset:
+        np.testing.assert_allclose(dataset["spei_gamma_03"].values, np.tile(expected, (*cells, 1)), equal_nan=True)
+
+
+def test_palmers_take_pet_units_from_the_pet_file(tmp_path, precips_mm_monthly, pet_thornthwaite_mm, palmer_awcs):
+    """A copy of PET in the precipitation file does not set the units PET is converted from (#2095)."""
+    precips, pet = precips_mm_monthly.reshape(-1), pet_thornthwaite_mm.reshape(-1)
+    _write_divisions(tmp_path / "precip.nc", precips)
+    _add_variable(tmp_path / "precip.nc", "pet", pet, "inches")
+    _write_divisions(tmp_path / "pet.nc", pet, var_name="pet")
+    xr.Dataset(
+        {"awc": ("division", [palmer_awcs[_DIVISION]], {"units": "inches"})}, coords={"division": [_DIVISION]}
+    ).to_netcdf(tmp_path / "awc.nc")
+
+    main(
+        [
+            *_common_arguments("palmers", tmp_path / "precip.nc", tmp_path / "out"),
+            *("--netcdf_pet", str(tmp_path / "pet.nc"), "--var_name_pet", "pet"),
+            *("--netcdf_awc", str(tmp_path / "awc.nc"), "--var_name_awc", "awc"),
+        ]
+    )
+
+    for index, function in (("pdsi", palmer.pdsi), ("scpdsi", palmer.scpdsi)):
+        expected = function(
+            precips / 25.4,
+            pet / 25.4,
+            palmer_awcs[_DIVISION],
+            _DATA_START_YEAR,
+            _CALIBRATION_START_YEAR,
+            _CALIBRATION_END_YEAR,
+        )[0]
+        with xr.open_dataset(tmp_path / f"out_{index}.nc") as dataset:
+            np.testing.assert_allclose(dataset[index].values[0], expected, equal_nan=True)
+
+
 @pytest.mark.parametrize("pack", [False, True])
 @pytest.mark.parametrize(
     ("output_scale", "valid_min", "valid_max"),
