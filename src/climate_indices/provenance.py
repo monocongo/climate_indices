@@ -556,7 +556,8 @@ def _saved_locator(value: Any) -> dict[str, Any] | None:
     """Validate and sanitize one persisted locator, or None if it is not one."""
     if not isinstance(value, dict):
         return None
-    if value.get("kind") == "url" and isinstance(value.get("url"), str):
+    # without a scheme, the text would be read as a file name and keep its credentials and query
+    if value.get("kind") == "url" and isinstance(value.get("url"), str) and "://" in value["url"]:
         locator = _locator(value["url"])
         if value.get("query_removed") is True:
             locator["query_removed"] = True
