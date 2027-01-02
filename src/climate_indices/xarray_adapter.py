@@ -582,7 +582,7 @@ def _uses_no_calibration_sample(valid_kwargs: dict[str, Any]) -> bool:
     if not _supplies_complete_fit(valid_kwargs):
         return False
     entry = _distributions.FAMILIES[valid_kwargs["distribution"]]
-    if not entry.has_fallback or entry.usable is None:
+    if not entry.has_fallback:
         return True
     params = compute._normalize_fitting_params(valid_kwargs["fitting_params"]) or {}
     # a mask is a missing marker
@@ -591,7 +591,7 @@ def _uses_no_calibration_sample(valid_kwargs: dict[str, Any]) -> bool:
         np.broadcast_shapes(*(parameter.shape for parameter in parameters.values()))
     except ValueError:
         return True  # the kernel rejects these shapes before it fits anything
-    return bool(np.all(entry.usable(parameters)))
+    return entry.usable is not None and bool(np.all(entry.usable(parameters)))
 
 
 def _validate_latitude_range(
