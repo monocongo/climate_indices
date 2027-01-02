@@ -1,4 +1,4 @@
-% budget: 884
+% budget: 889
 % Sources: docs/algorithm_refs/palmer-provenance.md (every step, with pages and lines), docs/research/reference-papers/pdi-f-fidelity.md (section 3), docs/research/reference-papers/palmer-comparators.md, docs/research/reference-papers/palmer-worked-examples.md (section 3, post hoc).
 % ledger-allow: 0 1 5 10 12 1.5 2.80 0.50 17.67 0.897 3 -2.691 1.50 -1.50 0.15 0.1545 100 1.00 -1.00 0.5 1e-5 2017 2023 3.4 0.09 0.17 0.18 0.19 0.22 0.27 0.32
 \section{Algorithm and provenance}\label{sec:algorithm}
@@ -9,7 +9,7 @@ Here we give what a reader needs for the results. The provenance record in the r
 
 \emph{Water balance.}
 The inputs are monthly precipitation $P$, potential evapotranspiration (PE) and the soil's available water capacity (AWC), all in inches.
-The surface layer holds 1~in.\ and the lower layer the rest of the AWC, so an AWC below 1~in.\ acts as 1~in.; the smallest in this study is \ledger{smallest-awc}~in.
+The surface layer holds 1~in.\ and the lower layer the rest of the AWC, so an AWC below 1~in.\ acts as 1~in.; the smallest of our divisions is \ledger{smallest-awc}~in.
 Both layers start full, with no spin-up period.
 The first month without precipitation or PE ends the record. If it comes before the end of the calibration period, there is no result.
 The balance gives evapotranspiration ET, recharge $R$, runoff RO and loss $L$, and their potential values PE, PR, PRO and PL.
@@ -62,7 +62,7 @@ When a later month decides the case, the open months are filled in backward, fro
 
 \emph{Outputs.}
 Table~\ref{tab:outputs} sets out what later months can change.
-The PMDI weights $X_3$ and the opposite candidate by $P_e$ \citep[p.~1156]{heim2002}, a method that \citet[p.~243]{heddinghaus1991} describe for a weekly index.
+The PMDI averages $X_3$ and the opposite candidate, with weights from $P_e$ \citep[p.~1156]{heim2002}, a method that \citet[p.~243]{heddinghaus1991} describe for a weekly index.
 The PHDI formula and the PMDI's rule for ties come from \texttt{pdi.f}.
 
 \subsection{Two sets of rules}\label{sec:rules}
@@ -77,7 +77,7 @@ According to the author and the Git history, the standard path was ported in 201
 The provenance record also lists where the code departs from a published form, with a decision for each, some still proposed.
 
 NCEI releases \texttt{pdi.f} ``as is'', and we found no license statement for it. The drought.gov page (\url{https://www.drought.gov/data-maps-tools/drought-indices-fortran-spi-pdsi}) says that it ``is not an exact copy of what is run on NCEI's internal servers''.
-The Wells port was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation. The availability statement gives the license terms.
+The Wells port was written with reference to the source of \texttt{Sibada/scPDSI} (GPL-3), a port of the authors' C++, and is not a clean-room implementation. Its license terms are undetermined, as the availability statement says.
 A table in the repository (\texttt{palmer-comparators.md}, ``Other public Palmer code'') lists what other groups have published. A gap there limits what a reader can check; it is not evidence of an error.
 
 \begin{table}[htbp]
@@ -90,7 +90,7 @@ Index & Computed from & Changed by later months & If the last month is open \\
 Z-Index & the month's water balance, with the calibrated ratios and weight & never & final \\
 PDSI & $X_1$, $X_2$ and $X_3$, after the open months are settled & yes, while the month is open & takes $X_3$ for the time being, zero if no spell is established \\
 PHDI & $X_3$, or the PDSI when $X_3$ is zero & only where $X_3$ is zero & takes $X_3$, or the provisional PDSI \\
-PMDI & the month's own values: $X_3$, averaged with the opposite candidate by $P_e$ while $0<P_e<100$; if $X_3$ is zero, the larger candidate in magnitude, with ties to $X_1$ & never & final \\
+PMDI & the month's own values: $X_3$, averaged with the opposite candidate while $0<P_e<100$, with weights $1-P_e/100$ and $P_e/100$; if $X_3$ is zero, the larger candidate in magnitude, with ties to $X_1$ & never & final \\
 \bottomrule
 \end{tabular}
 \end{table}

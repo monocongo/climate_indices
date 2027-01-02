@@ -1,4 +1,4 @@
-% budget: 764
+% budget: 770
 % Sources: docs/research/reference-papers/literature.md (Manuscript 2), docs/research/reference-papers/portfolio.md (working claim). Wells et al. (2004), pp. 2337 and 2347, and the abstract of Alley (1984) for the sensitivity to later months.
 % History of the library: first public commit cccf6ff9 (2017-06-13), README at 37835708 (2017-12-27). Irving (2016) is cited once, for the state of the field.
 % ledger-allow: 0.011 2017 2018 2347 3.4
@@ -30,7 +30,7 @@ NCEI made this study possible by publishing a Fortran program, \texttt{pdi.f}, a
 The open-source library \texttt{climate\_indices} grew out of work to rewrite operational drought-index programs.
 It has been developed in public since 2017. Its documentation that year already named transparency into NCEI's operational code, and reproducibility for users of the resulting datasets, among its goals.
 It was presented in 2018 as a reference implementation with ``common, standard and transparent computational procedures'' \citep{adams2018}.
-Its engineering practices grew over the following years.
+Its engineering practices grew over the following years, independently of the essay cited above.
 Public code alone does not make a dataset reliable: it must also follow the literature, be tested against reference results, and tie each value to the code and inputs behind it.
 The library's four standard indices follow \texttt{pdi.f}, but a shared source does not show that the results agree. We therefore evaluate them, in release 3.4.1.
 

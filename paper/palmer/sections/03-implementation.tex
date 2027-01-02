@@ -1,4 +1,4 @@
-% budget: 869
+% budget: 902
 % Sources: docs/architecture.md (optional Rust backend), docs/adr/0030-palmer-end-of-record-flush.md, docs/research/reference-papers/palmer-worked-examples.md, palmer-matched-inputs.md (section 4.2), pdi-f-fidelity.md, palmer-rust-parity.md ("Thresholds").
 % ledger-allow: 1 3.3 3.4 1e-10 0.0 -0.0 0.01 0.05 0030 2022
 \section{Implementation}\label{sec:implementation}
@@ -9,6 +9,7 @@ The division studies first ran on earlier revisions and were repeated on that re
 The Python path is the reference.
 The function \texttt{pdsi()} takes monthly precipitation, PE, AWC, the start year and the calibration years, and returns the four indices and the fitting parameters.
 PE is computed separately, whereas \texttt{pdi.f} computes its own.
+The library takes the total AWC; \texttt{pdi.f} reads that of the lower layer alone, which is 1~in.\ less.
 The recursion is a separate module that any Z-Index series can drive. For gridded input it runs many cells together.
 
 \subsection{The end of a record}
@@ -24,11 +25,11 @@ The library writes only the open months and gives each its own PMDI. These two d
 Since that release the recursion also stops at the last real month of a record that ends before December, as \texttt{pdi.f} does.
 
 NCEI's later program, \texttt{pdi\_v2.f90}, gives each month its own PMDI but still overwrites settled months. The operational product is consistent with it on both points.
-Three post hoc counts of PDSI months show the effect, each with its own reference, limit and record. Section~\ref{sec:validation} gives the first two in context.
+Three post hoc counts show the effect, each with its own reference, limit and record. Section~\ref{sec:validation} gives the first two in context.
 \begin{itemize}
-\item \ledger{matched-late-pdsi} differ from the product by more than 0.05, on NCEI's inputs to \ledger{matched-last-month}.
-\item \ledger{perproc-pdsi-per-process-months} differ from \texttt{pdi.f}, run with one process per division, by more than \ledger{perproc-tolerance}, on the registered inputs to December 2022.
-\item \ledger{matched-extension-pdsi}, in \ledger{matched-extension-pdsi-divisions} divisions, and \ledger{matched-extension-phdi} PHDI months differ from \texttt{pdi\_v2.f90} by more than 0.01, on NCEI's inputs cut in December 2022.
+\item \ledger{matched-late-pdsi} PDSI months differ from the product by more than 0.05, on NCEI's inputs to \ledger{matched-last-month}.
+\item \ledger{perproc-pdsi-per-process-months} PDSI months differ from \texttt{pdi.f}, run with one process per division, by more than \ledger{perproc-tolerance}, on the registered inputs to December 2022.
+\item \ledger{matched-extension-pdsi} PDSI months, in \ledger{matched-extension-pdsi-divisions} divisions, and \ledger{matched-extension-phdi} PHDI months differ from \texttt{pdi\_v2.f90} by more than 0.01, on NCEI's inputs cut in December 2022.
 \end{itemize}
 With the record extended to \ledger{matched-last-month}, \texttt{pdi\_v2.f90} gives every month of the third count within 0.01 of the library's value on the cut record. Its overwritten values are therefore temporary.
 We compared one release of the product, so we cannot show that a published value was revised later.
@@ -56,7 +57,7 @@ For the Palmer indices these cover Palmer's printed tables, agreement between th
 An index from the xarray interface or the command line carries a provenance record, which NetCDF and Zarr files keep as an attribute.
 Table~\ref{tab:provenance} shows a saved one.
 The library always writes the upper part. It states whether the Rust extension was available, not which kernel ran.
-The lower part is there only if the user supplies it, and the library does not check it against the data.
+The lower part came from the user, and the library does not check it against the data. The library itself can fill in only the file names, for files that xarray opened.
 With a checksum, or a DOI of one version, a change of input such as the constants file of Section~\ref{sec:validation} is visible in the dataset itself.
 On the command line of release 3.4.1, two things that a user supplies do not reach the record: the labels that \texttt{with\_source} adds to an input, and the global attributes of the second input file.
 
