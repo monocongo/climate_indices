@@ -61,8 +61,8 @@ MIN_NON_ZERO_VALUES_FOR_PEARSON = 4
 TRACE_LIMIT = 0.0005
 _UPPER_PIN = 0.9995
 
-#: The largest skew with a finite square. Above it the CDF's gamma shape, ``4 / skew**2``, is zero and the CDF is NaN
-#: inside the support.
+#: The largest skew with a finite square. Far above it (about 1e162) the CDF's gamma shape, ``(2 / skew)**2``,
+#: underflows to zero and the CDF is NaN inside the support.
 _MAX_ABS_SKEW = np.sqrt(np.finfo(np.float64).max)
 
 _as_columns = _native_backend.as_columns
