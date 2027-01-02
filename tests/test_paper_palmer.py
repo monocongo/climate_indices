@@ -200,6 +200,17 @@ def test_a_body_over_the_guide_warns_and_passes(
     assert capsys.readouterr().err == warning
 
 
+def test_a_warning_does_not_hide_a_problem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    problem = "a.tex: 7501 words, budget 7500"
+    monkeypatch.setattr(wordcount, "SECTIONS", tmp_path / "sections")
+    monkeypatch.setattr(wordcount, "report", lambda: ([("a.tex", 7501, 7500)], [problem]))
+    (tmp_path / "main.tex").write_text("\\statement S.\n\\abstract{Short abstract.}")
+    assert wordcount.main() == 1
+    assert capsys.readouterr().err == f"warning: body total 7501, guide 7500\n{problem}\n"
+
+
 def test_abstract_ignores_comment_only_lines() -> None:
     assert wordcount.abstract("\\abstract{First sentence.\n% editorial note\nSecond sentence.}") == (
         "First sentence.\nSecond sentence."
