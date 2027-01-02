@@ -285,7 +285,7 @@ def _time_cli(args: argparse.Namespace) -> None:
         compute = tuple(compute_samples[name])
         total = tuple(total_samples[name])
         print(
-            f"\ncli {name} ({executor}, at most {workers} workers): "
+            f"\ncli {name} ({executor}, {workers} workers): "
             f"compute samples=[{_format_samples(compute)}] min={min(compute):.3f} s; "
             f"total samples=[{_format_samples(total)}] min={min(total):.3f} s"
         )
