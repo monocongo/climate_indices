@@ -583,7 +583,11 @@ def _lineage_digest(record: dict[str, Any]) -> dict[str, Any] | None:
     digest["inputs"] = [
         {
             **{key: _jsonable(entry[key]) for key in ("role", "variable") if key in entry},
-            **{key: value for key, value in _source_fields(entry).items() if key in ("source", "opened_file", "identifiers")},
+            **{
+                key: value
+                for key, value in _source_fields(entry).items()
+                if key in ("source", "opened_file", "identifiers")
+            },
         }
         for entry in inputs[:_MAX_ITEMS]
     ]

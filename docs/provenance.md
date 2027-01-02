@@ -154,9 +154,9 @@ never triggers a Dask computation.
 - `upstream`: when the input is itself a `climate_indices` output, a digest of
   its record (`record_id`, `created`, `operation`, `parameters`, the software
   version and commit, and each input's `source`, `opened_file`, and `identifiers`)
-  followed by the digests of its
-  own upstream steps. The chain is flattened and deduplicated by `record_id`, so
-  it does not nest and grows by one digest per step, to at most 16.
+  followed by the digests of its own upstream steps. The chain is flattened and
+  deduplicated by `record_id`, so it does not nest and grows by one digest per
+  step, to at most 16.
 
 A variable selected from a Dataset does not carry the Dataset's global
 attributes. Use {func}`climate_indices.provenance.with_source` to add them, or to
