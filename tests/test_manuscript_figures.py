@@ -1970,7 +1970,10 @@ def _spoil(store: Any, path: tuple[Any, ...], value: Any) -> None:
         (POSTHOC, ("latest_months", "phdi", "months"), [], "other late months"),
         (POSTHOC, ("latest_months", "pdsi", "months", 0, "library"), 0.92, "other late months"),
         (POSTHOC, ("latest_months", "phdi", "months", 0, "division"), "3003", "other late divisions"),
-        (POSTHOC, ("latest_months", "phdi", "class_changes", "as_computed", "library_drier"), 1, "late PHDI month"),
+        (POSTHOC, ("latest_months", "phdi", "months", 0, "month"), "1900-01", "outside the last two years"),
+        (POSTHOC, ("latest_months", "phdi", "months", 0, "month"), "2024-11", "outside the last two years"),
+        (POSTHOC, ("latest_months", "phdi", "months", 0, "class", "as_computed"), 1, "another category than its value"),
+        (POSTHOC, ("latest_months", "pdsi", "class_changes", "as_computed", "library_drier"), 0, "category changes"),
         (MATCHED, ("matched", "without_last_24_months", "pdsi", "months"), 1, "24 months of every division"),
     ],
 )
@@ -1983,6 +1986,15 @@ def test_matched_inputs_refuses_a_record_that_does_not_support_the_text(
     module = importlib.import_module("m2_matched_inputs")
     with pytest.raises(SystemExit, match=match):
         module.render(tmp_path, ledger)
+
+
+def test_matched_inputs_refuses_a_late_phdi_month_that_changes_its_category(tmp_path: Path) -> None:
+    ledger = pipeline.Ledger()
+    record = ledger.json(pipeline.ROOT / POSTHOC, pipeline.STUDY_MATCHED)
+    month = record["latest_months"]["phdi"]["months"][0]
+    month["library"], month["class"]["as_computed"] = -0.5, -1  # a boundary value belongs to the drier category
+    with pytest.raises(SystemExit, match="a late PHDI month changes its category"):
+        importlib.import_module("m2_matched_inputs").render(tmp_path, ledger)
 
 
 def test_matched_inputs_refuses_constants_that_resolve_other_months_with_equal_counts(

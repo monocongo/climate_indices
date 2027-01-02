@@ -46,6 +46,7 @@ STEPS = {
 }
 FIRST_ROW, CALENDAR_ROW, FORMULA_ROW = "1998_29", "1998_28", "1998_29_formula"  # rows of posthoc-v3.4.1.json
 CONSTANTS_ROWS = ("2024_29", "2024_28")
+CATEGORY_EDGES = (0.5, 1.0, 2.0, 3.0, 4.0)  # the CLASS_EDGES of the study's posthoc.py
 
 
 def _check(record: dict[str, Any], programs: dict[str, Any], registered: dict[str, Any]) -> None:
@@ -182,7 +183,9 @@ def _check_posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, An
 
 
 def _check_late_months(latest: dict[str, Any], record: dict[str, Any]) -> None:
-    """The late months of the post hoc record are those of matched.json, and no PHDI month changes its category."""
+    """The late months of the post hoc record are those of matched.json, and they lie in its last two years."""
+    last = record["record"]["last_month"]
+    before = f"{int(last[:4]) - 2}{last[4:]}"
     for index in ("pdsi", "phdi"):
         listed = latest[index]["months"]
         over = [month for month in listed if abs(month["library"] - month["published"]) > 0.05]
@@ -191,8 +194,28 @@ def _check_late_months(latest: dict[str, Any], record: dict[str, Any]) -> None:
         late = record["over_published_precision"][index]
         if len({month["division"] for month in listed}) != late["divisions"]:
             raise SystemExit("the post hoc record lists other late divisions than matched.json")
-    if any(latest["phdi"]["class_changes"]["as_computed"][way] for way in ("library_drier", "library_wetter")):
+        if any(not before < month["month"] <= last for month in listed):
+            raise SystemExit("the post hoc record lists a month outside the last two years")
+    if _late_category_changes(latest["phdi"])["same"] != len(latest["phdi"]["months"]):
         raise SystemExit("a late PHDI month changes its category")
+    for index in ("pdsi", "phdi"):
+        if _late_category_changes(latest[index]) != latest[index]["class_changes"]["as_computed"]:
+            raise SystemExit("the category changes of the post hoc record are not those of its late months")
+
+
+def _late_category_changes(latest: dict[str, Any]) -> dict[str, int]:
+    """How many of the listed months are drier, wetter and the same in the library, from their values."""
+    ours, published = (_category([month[name] for month in latest["months"]]) for name in ("library", "published"))
+    stored = [(month["class"]["as_computed"], month["class"]["published"]) for month in latest["months"]]
+    if stored != list(zip(ours.tolist(), published.tolist(), strict=True)):
+        raise SystemExit("a late month has another category than its value gives")
+    found = {"library_drier": ours < published, "library_wetter": ours > published, "same": ours == published}
+    return {name: int(months.sum()) for name, months in found.items()}
+
+
+def _category(values: list[float]) -> np.ndarray:
+    """Palmer's category, negative when dry. A value on a boundary belongs to the category farther from zero."""
+    return (np.sign(values) * np.digitize(np.abs(values), CATEGORY_EDGES)).astype(int)
 
 
 def _posthoc(ledger: Ledger, posthoc: dict[str, Any], record: dict[str, Any], months: Mapping[str, np.ndarray]) -> None:
