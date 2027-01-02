@@ -2546,6 +2546,9 @@ def test_provenance_table_parts_what_the_library_writes_from_what_the_user_suppl
         (("calibration", "divisions"), 343, "not of the same divisions"),
         (("provenance", "software", "version"), "3.4.2", "no longer has the fields"),
         (("provenance", "inputs", 1, "attributes", "units"), "mm", "no longer has the fields"),
+        (("provenance", "inputs", 0, "checksum", "algorithm"), "md5", "no longer has the fields"),
+        (("provenance", "inputs", 1, "checksum", "object"), "variable", "no longer has the fields"),
+        (("provenance", "backend", "native_extension"), "not-installed", "no longer has the fields"),
     ],
 )
 def test_worked_examples_refuse_a_record_that_does_not_support_the_text(

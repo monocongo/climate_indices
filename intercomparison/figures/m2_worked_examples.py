@@ -45,6 +45,8 @@ def _provenance_rows(ledger: Ledger, record: dict[str, Any]) -> list[list[str]]:
         or series[0]["identifiers"] != series[1]["identifiers"]
         or any(item["attributes"] != {"units": "inches"} for item in series)
         or float(parameters["awc"]) != capacity["value"]
+        or any((item["checksum"]["algorithm"], item["checksum"]["object"]) != ("sha256", "file") for item in series)
+        or record["backend"]["native_extension"] != "available"
         or "not recorded" not in record["backend"]["kernel_selection"]
     ):
         raise SystemExit("the saved provenance record no longer has the fields that the table shows")
