@@ -700,6 +700,12 @@ def test_cli_ignores_an_unusable_saved_label(tmp_path: Path, raw: str) -> None:
     assert data.attrs[provenance.SOURCE_ATTR] == raw
 
 
+@pytest.mark.parametrize("uri", ["https://example.org:99999/tas.nc", "hdfs:///data/tas.nc"])
+def test_a_source_that_is_stored_without_a_scheme_reaches_the_record(uri: str) -> None:
+    labeled = provenance.with_source(xr.DataArray([1.0], dims=["time"]), uri=uri)
+    assert "source" in provenance.describe_input("values", labeled)
+
+
 def test_cli_summarizes_a_ragged_list_in_a_saved_label(tmp_path: Path) -> None:
     raw = json.dumps({"identifiers": {"doi": [[1], [2, 3]] * 9, "version": "2.1"}})
     data = xr.DataArray([1.0], dims=["time"], name="tas", attrs={provenance.SOURCE_ATTR: raw})
