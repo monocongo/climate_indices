@@ -11,9 +11,11 @@ import argparse
 import logging
 from pathlib import Path
 
+import dask
 import numpy as np
 import pytest
 import xarray as xr
+from dask.callbacks import Callback
 
 from climate_indices import __main__ as cli_main
 from climate_indices import _cli, _cli_transport, compute
@@ -608,8 +610,6 @@ def test_process_climate_indices_applies_multiprocessing_to_dask_num_workers(
     dask_workers: int,
 ) -> None:
     """--multiprocessing sets dask num_workers for xarray/Dask-backed CLI indices (#2088)."""
-    import dask
-
     observed: list[tuple[int, int | None]] = []
 
     class _FakeHandler:
@@ -631,11 +631,6 @@ def test_process_climate_indices_applies_multiprocessing_to_dask_num_workers(
 
 def test_cli_api_multiprocessing_single_uses_one_dask_thread(tmp_path: Path) -> None:
     """Running a Dask-backed CLI index with --multiprocessing single uses a single worker thread."""
-    import dask
-    import numpy as np
-    import xarray as xr
-    from dask.callbacks import Callback
-
     inp = tmp_path / "input.nc"
     out = tmp_path / "out"
     time = xr.date_range("2008-01-01", "2021-12-31", freq="D")
@@ -647,7 +642,8 @@ def test_cli_api_multiprocessing_single_uses_one_dask_thread(tmp_path: Path) -> 
 
     threads: set[object] = set()
     with (
-        dask.config.set({"array.chunk-size": "300KiB"}),
+        # several workers configured, so one thread is the option's doing on any host
+        dask.config.set({"array.chunk-size": "300KiB", "num_workers": 4}),
         Callback(posttask=lambda key, result, dsk, state, worker: threads.add(worker)),
     ):
         cli_main.main(
