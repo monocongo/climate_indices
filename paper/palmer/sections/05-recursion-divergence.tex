@@ -1,41 +1,59 @@
-% budget: 920
-% Sources: docs/research/reference-papers/palmer-recursion-divergence.md, pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
-% ledger-allow: 3.4 2022 1e-9 1e-5 0 1 -2 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0.02 0.025 1891 12 100
+% budget: 1659
+% Sources: docs/research/reference-papers/palmer-recursion-divergence.md, palmer-matched-inputs.md (section 4.3), pdi-f-fidelity.md (section 4.4), tests/test_palmer_literature.py.
+% ledger-allow: 3.4 1895 2022 1e-9 1e-5 0 1 -2 -3 -4 2 3 0.897 0.5 1.5 0.15 0.1545 0.309 0.0045 0.005 0.0051 0.02 0.025 1891 12 100
 \section{The recursion divergence}\label{sec:divergence}
-The comparisons above vary many details at once. This controlled experiment varies only the recursion; the Wells rules with Palmer's factors are not the published self-calibrating index.
-We compared the library's \texttt{pdi.f} and Wells ports.
-Both used the library's Z-Index for each of the \ledger{divisions} divisions and Palmer's national duration factors.
-We committed the hypotheses and thresholds before the analysis.
-Recorded deviations replaced the registered classification rule before any attribution run and, after a first run left some episodes unexplained, added two mechanisms and changed the attribution rule. They also redefined two statistics; no threshold changed.
-One added mechanism, an end-of-record rule, has since been removed from the library (Section~\ref{sec:implementation}). We report a rerun, identical on release 3.4.1, which changes no verdict.
+The comparisons above vary many details at once.
+This controlled experiment varies only the rules that start and end a spell. It shows how one rule changes the classification of drought.
+
+\subsection{The experiment}
+We compared two ports in release 3.4.1 of the library: one of the \texttt{pdi.f} rules, which \texttt{pdsi()} uses, and one of the rules of \citet{wells2004}, which the self-calibrating PDSI of that release uses.
+Both read the same series, the library's Z-Index on the registered inputs, from January 1895 to December 2022 in each of the \ledger{divisions} divisions.
+Both start from zero, with no spell and no candidate, and use Palmer's national duration factors. Months still undecided in December 2022 keep their provisional $X_3$.
+With these fixed factors the Wells rules are not the published self-calibrating index.
 A month disagrees when the two PDSI values differ by more than $1\times10^{-9}$.
 
+We committed the hypotheses and thresholds before the analysis.
+They concern the share of months that disagree, the largest difference, the attribution of every episode, floating-point effects, the distance to nClimDiv, and the agreement within established spells.
+Recorded deviations replaced the registered classification rule before any attribution run and, after a first run left some episodes unexplained, added two mechanisms and changed the attribution rule. They also redefined two statistics; no threshold changed.
+One added mechanism, an end-of-record rule, has since been removed from the library (Section~\ref{sec:implementation}). We report a rerun, identical on release 3.4.1, which changes no verdict.
+The counts of category changes in each direction, the changes of single rules and the historical case came later and are post hoc.
+
+\subsection{Changes of category}
 The recursions disagree in \ledger{diverge-disagreeing} of \ledger{diverge-months} division-months, \ledger{diverge-rate-short}\%, by up to about \ledger{diverge-max-abs-diff-short} PDSI units.
 The rate ranges from \ledger{diverge-rate-min-short}\% in division \ledger{diverge-rate-min-division} to \ledger{diverge-rate-max}\% in division \ledger{diverge-rate-max-division}, with a median of \ledger{diverge-rate-median}\% (Figure~\ref{fig:divergence-rate}).
-In \ledger{diverge-category-months} of the disagreeing months (\ledger{diverge-category-share}\%, or \ledger{diverge-category-share-of-all}\% of all months) the values fall in different Palmer categories.
 The difference exceeds 0.5 in \ledger{diverge-over-half-share}\% of all months and 1 in \ledger{diverge-over-one-share}\%.
-Of the \ledger{diverge-drought-2-months} months with a PDSI of $-2$ or less under the \texttt{pdi.f} rules, \ledger{diverge-drought-2-leave} leave that class under the Wells rules.
+In \ledger{diverge-category-months} of the disagreeing months (\ledger{diverge-category-share}\%, or \ledger{diverge-category-share-of-all}\% of all months) the values fall in different Palmer categories, and in \ledger{categories-over-one-class} of these the two categories are not neighbors (Table~\ref{tab:recursion-categories}).
 
-We substituted Wells rules in an in-memory copy of the \texttt{pdi.f} port, individually, together and with each rule omitted in turn.
-An episode is a maximal run of disagreeing months in one division.
-We call a change necessary only if omitting it from the full harmonization leaves disagreement in that episode.
-Where none is necessary, we label the episode overdetermined.
+At the limits of drought the changes go almost all one way.
+Of the \ledger{diverge-drought-2-months} months with a PDSI of $-2$ or less under the \texttt{pdi.f} rules, \ledger{diverge-drought-2-leave} are above $-2$ under the Wells rules. Of the other \ledger{diverge-drought-2-others} months, \ledger{diverge-drought-2-enter} is at or below it.
+At $-3$ or less, \ledger{diverge-drought-3-leave} of \ledger{diverge-drought-3-months} months leave and \ledger{diverge-drought-3-enter} enters; at $-4$ or less, \ledger{diverge-drought-4-leave} of \ledger{diverge-drought-4-months} leave and \ledger{diverge-drought-4-enter} enter.
+No PDSI value of either series lies on a category boundary, so the boundary rule changes none of these counts.
+
+\subsection{A historical case}
+The largest difference is in division \ledger{diverge-max-abs-diff-division}, the Arkansas Drainage Basin in Colorado, in \ledger{diverge-max-abs-diff-month}.
+In \ledger{categories-0501-last-same-state} the two recursions are in the same state, an established wet spell with $X_3=\ledger{categories-0501-start-x3}$.
+In \ledger{categories-0501-first-different-state} both begin to test whether the spell is ending. Only the end probability differs, \ledger{categories-0501-pdi-probability}\% under the \texttt{pdi.f} rules and \ledger{categories-0501-wells-probability}\% under the Wells rules, because they subtract offsets of 0.15 and 0.1545 from the Z-Index (rule A below).
+$X_1$, $X_2$ and $X_3$ stay equal through \ledger{categories-0501-last-same-candidates}. In that month they are \ledger{categories-0501-before-x1}, \ledger{categories-0501-before-x2} and \ledger{categories-0501-before-x3}, and the end probabilities are \ledger{categories-0501-before-pdi-probability}\% and \ledger{categories-0501-before-wells-probability}\%.
+Until the test is settled, the PDSI of these months is open: $X_3$ if the spell goes on, a candidate if it ends.
+
+The decisions part in \ledger{categories-0501-decision}.
+Summed since \ledger{categories-0501-first-different-state}, the Z-Index less the offset reaches \ledger{categories-0501-pdi-sum} under the \texttt{pdi.f} rules. It is no longer negative, which cancels the possible end, and the open months take $X_3$.
+Under the Wells rules the sum is \ledger{categories-0501-wells-sum}, so the end stays possible until \ledger{categories-0501-same-state-again}, when the probability reaches 100. The same months then take a candidate.
+\ledger{categories-0501-first-different-state} is therefore \ledger{categories-0501-pdi-pdsi}, extremely wet, under one set of rules and \ledger{categories-0501-wells-pdsi}, near normal, under the other.
+The PDSI differs in \ledger{categories-0501-months} consecutive months, and the states agree again in \ledger{categories-0501-same-state-again}.
+
+\subsection{Changing one rule and leaving one out}
+Four rules and one tolerance differ between the ports.
 \begin{description}
 \item[Establishment threshold (E).]
 With no established spell, \texttt{pdi.f} promotes a candidate at $|X| \ge 1$, the Wells port at $|X| \ge 0.5$ \citep{wells2004}.
 On Table 12 of \citet{palmer1965}, the Wells port misses the printed $X$ in \ledger{literature-wells-months-differing} additional months where the \texttt{pdi.f} port agrees within tolerance.
 Changing only this threshold in the latter reproduces the Wells series within $1\times10^{-9}$ on that input.
 Where the two differ by more than 0.02 on Palmer's full tables, the printed $X$ is nearer the \texttt{pdi.f} port in \ledger{literature-threshold-months-within} of \ledger{literature-threshold-months} months for western Kansas and \ledger{literature-iowa-threshold-months-within} of \ledger{literature-iowa-threshold-months} for central Iowa with its misprints corrected (\ledger{literature-iowa-printed-threshold-months-within} of \ledger{literature-iowa-printed-threshold-months} as printed). This does not test the threshold alone.
-E alone is the necessary mechanism of \ledger{diverge-class-e-episodes} episodes, which cover \ledger{diverge-class-e-months} of the \ledger{diverge-disagreeing} disagreeing months.
 \item[Abatement offset (A).]
 \texttt{pdi.f} offsets the Z-Index by the printed 0.15, adding it for the effective wetness and subtracting it for the effective dryness, and the Wells recursion by half the fitted slope, 0.1545 at Palmer's factors.
 The printed 0.15 is the rounding of $0.309\times0.5$, so both are consistent with the text.
-The gap of 0.0045 produces the largest disagreement of the fixture, \ledger{diverge-max-abs-diff-short} units, in division \ledger{diverge-max-abs-diff-division} in \ledger{diverge-max-abs-diff-month}.
-The \ledger{diverge-class-a-episodes} episodes in which A alone is necessary cover \ledger{diverge-class-a-months} months.
-\item[Termination (T).]
-Outside abatement, \texttt{pdi.f} treats a previous $|X_3| \le 0.5$ as the end of a spell.
-The Wells port instead tests whether the end probability reaches 100 within tolerance.
-T alone changes no month; it matters only together with E, in \ledger{diverge-with-t-episodes} episodes.
+This gap of 0.0045 produces the historical case above.
 \item[Candidate carried (C).]
 When $X_1$ establishes a spell, the library's \texttt{pdi.f} port leaves $X_2$ at its initial zero, whereas the Wells port recomputes it.
 The public Fortran skips the assignment (Section~\ref{sec:validation}).
@@ -43,21 +61,74 @@ In a later comparison of Fortran variants, restarting at zero and recomputing di
 On NCEI's inputs to 2022 the rules differ by more than 0.005 in \ledger{matched-x2-months} months: nClimDiv agrees with zero in \ledger{matched-x2-zero} of them and also with recomputation in \ledger{matched-x2-updated}.
 Palmer states no rule for this month. He writes of $X_1$ and $X_2$ that ``both must be computed at every opportunity'', but also that both equal zero when $P_e=0$ \citep[p.~32]{palmer1965}. His Table 12 recomputes $X_2$ in May 1891, where both rules give zero.
 The text does not settle the choice; the library keeps zero, with which \texttt{pdi.f} starts each run and the product agrees.
+\item[Termination (T).]
+Outside abatement, \texttt{pdi.f} treats a previous $|X_3| \le 0.5$ as the end of a spell.
+The Wells port instead tests whether the end probability reaches 100 within tolerance.
 \item[Tolerances.]
-No episode needs the Wells port's tolerance of $1\times10^{-5}$ for abatement and end probability.
+The Wells port allows $1\times10^{-5}$ in the abatement sum and the end probability, where \texttt{pdi.f} compares exactly.
 \end{description}
-Full harmonization leaves \ledger{diverge-h2-residual-episodes} residual episodes out of \ledger{diverge-episodes}.
+
+An episode is a maximal run of disagreeing months in one division.
+In an in-memory copy of the \texttt{pdi.f} port we gave the Wells form to all the rules together, to one rule alone, and to all but one.
+With all changed, \ledger{diverge-h2-residual-episodes} of the \ledger{diverge-episodes} episodes remain.
+The other runs answer two different questions: what does changing this rule alone remove, and what remains when this rule is left out?
+We call a rule necessary in an episode if leaving it out of the full change keeps disagreement there.
+Table~\ref{tab:recursion-episodes} puts every episode under its necessary rules, and Table~\ref{tab:recursion-rules} gives both kinds of run.
+
+Only E is necessary in \ledger{diverge-class-e-episodes} episodes, which hold \ledger{diverge-class-e-months} of the \ledger{diverge-disagreeing} disagreeing months.
+This does not mean that E alone explains them all.
+With only E changed, \ledger{categories-e-only-months-left} months still disagree, and \ledger{categories-e-only-months-new} of these agreed before.
+With everything but E changed, \ledger{categories-e-episodes-remaining} episodes remain.
+C is necessary in \ledger{diverge-with-c-episodes} episodes (\ledger{diverge-with-c-months} months) and T in \ledger{diverge-with-t-episodes} (\ledger{diverge-with-t-months} months), T never without E.
+Alone, T changes no month.
+In the last row of Table~\ref{tab:recursion-episodes} no single rule is necessary, because changing either E or A is enough.
+Alone, the tolerances change no month by more than $1\times10^{-9}$, and no episode needs them. This does not show that they have no effect anywhere.
+
 To test floating-point effects, we applied each port's formula for the fraction of past severity carried forward to both ports in separate runs.
 Counting each episode once, those that disappeared in either run accounted for \ledger{diverge-h3-floating-point-share}\% of disagreeing months.
 
-On \ledger{diverge-h4-pdi-closer-share}\% of the disagreeing months the \texttt{pdi.f} recursion is nearer to nClimDiv than the Wells recursion, with no ties. On NCEI's inputs the share is \ledger{matched-pdi-nearer-share}\% (post hoc).
-Fed with the product's own Z-Index, the \texttt{pdi.f} rules give its PDSI within 0.025 in \ledger{matched-z-pdi-share}\% of the \ledger{matched-months} months and the Wells rules in \ledger{matched-z-wells-share}\%.
+\subsection{Which rules the product follows}
+In \ledger{diverge-h4-pdi-closer-share}\% of the disagreeing months the \texttt{pdi.f} recursion is nearer to nClimDiv than the Wells recursion, with no ties.
+The result holds on NCEI's inputs (post hoc). There the recursions disagree in \ledger{matched-recursions-differ} months to 2022. The product is nearer the \texttt{pdi.f} rules in \ledger{matched-pdi-nearer} of them (\ledger{matched-pdi-nearer-share}\%) and within 0.0051 of these rules in all of them.
+We counted the changes of category on the registered inputs only.
+
+We also fed both recursions with the product's own Z-Index (post hoc).
+The \texttt{pdi.f} rules give its PDSI within 0.025 in \ledger{matched-z-pdi-within} of \ledger{matched-months} months (\ledger{matched-z-pdi-share}\%) and the Wells rules in \ledger{matched-z-wells-share}\%.
+The limit allows for rounding. The published Z-Index has two decimals, and an error of 0.005 in it adds at most \ledger{recursion-rounding-step} to $X$ in a month.
+Each month keeps 0.897 of the error before it, so the sum stays below about \ledger{recursion-rounding-limit}. With the rounding of the published PDSI, 0.005, it is about \ledger{recursion-rounding-total}.
+This holds only while the rounding changes no decision of the recursion.
+Of the \ledger{matched-z-pdi-outside} months outside the limit, \ledger{matched-z-pdi-outside-late} are in the last two years of this record, where the product also had later data. We did not trace the other \ledger{matched-z-pdi-outside-before}.
 This is agreement with a product and does not establish which convention is correct.
-One hypothesis failed.
-The recursions were expected to agree where neither is near a spell boundary, but after three months of an established spell of one sign with $|X_3|$ above 1.5 in both, \ledger{diverge-h5-rate-short}\% of \ledger{diverge-h5-n} months still disagree, against a threshold of 0.5\%.
-In \ledger{diverge-h5-carried-share}\% of the months that disagree, the two $X_3$ values already differed the month before, and within a spell such a gap shrinks only by the factor 0.897 a month.
-The threshold alone is necessary in the episodes that hold \ledger{diverge-h5-threshold-alone-share}\% of them.
+
+\subsection{A prediction that failed}
+One registered hypothesis failed.
+We expected the recursions to agree where neither is near a spell boundary.
+After three months of an established spell of one sign with $|X_3|$ above 1.5 in both, \ledger{diverge-h5-disagreeing} of \ledger{diverge-h5-n} months still disagree, \ledger{diverge-h5-rate}\% against a threshold of 0.5\%. In \ledger{categories-established-changed} of the \ledger{diverge-h5-n} (\ledger{categories-established-share}\%) the category differs (post hoc).
+
+The gaps last because nothing within a spell removes them.
+Both recursions apply the same update to the same Z-Index, so a gap between the two $X_3$ values shrinks only by the factor 0.897 a month, and halves in about \ledger{recursion-half-life} months.
+In \ledger{diverge-h5-carried-share}\% of the \ledger{diverge-h5-disagreeing} months, the two values already differed the month before.
+Of the same \ledger{diverge-h5-disagreeing} months, \ledger{diverge-h5-threshold-alone} (\ledger{diverge-h5-threshold-alone-share}\%) lie in episodes where only E is necessary.
+
 The hypotheses and attribution cover one fixture and one parameter set.
+
+\begin{table}[htbp]
+\caption{Division-months by Palmer category under the two sets of rules, on the same Z-Index (post hoc). Rows give the category under the \texttt{pdi.f} rules. Columns give it under the Wells rules in the same order, each headed by the boundary of the category nearer to zero. The months off the diagonal change category.}\label{tab:recursion-categories}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\input{../../docs/research/reference-papers/manuscript-2/tables/table-recursion-categories.tex}
+\end{table}
+
+\begin{table}[htbp]
+\caption{All episodes of disagreement, by the rules that are necessary in them. A rule is necessary if the episode still has a disagreeing month when every rule but this one takes the Wells form. E is the establishment threshold, A the abatement offset, C the candidate carried and T the termination.}\label{tab:recursion-episodes}
+\footnotesize
+\input{../../docs/research/reference-papers/manuscript-2/tables/table-recursion-episodes.tex}
+\end{table}
+
+\begin{table}[htbp]
+\caption{Two kinds of change to the \texttt{pdi.f} port (post hoc): only the named rule takes the Wells form, or every rule but the named one does. An episode is removed when none of its months still disagrees, and remains when at least one does. Months left counts all months that disagree after the change; new months are those of them that agreed before.}\label{tab:recursion-rules}
+\footnotesize
+\input{../../docs/research/reference-papers/manuscript-2/tables/table-recursion-rules.tex}
+\end{table}
 
 \begin{figure}[htbp]
 \centering
