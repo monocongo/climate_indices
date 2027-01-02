@@ -255,7 +255,9 @@ if it drifts:
   Save the parameters of the family that `distribution_used` reports, and pass
   that distribution when you reuse them: a Pearson Type III fit that fell back to
   gamma leaves `loc`, `scale`, and `skew` NaN, and passing those makes a later
-  call refit on its own record. The fallback is decided per fitted block, so a
+  call refit on its own record or, where at least half of its valid values are
+  zeros, can return NaN for the rest without a warning. The fallback is decided
+  per fitted block, so a
   chunked fit can report both families, and so can `(time, station)` input, where
   each station is its own block. One call takes one distribution, so save the
   block boundaries too, then load each block into memory and standardize it in its
@@ -303,7 +305,10 @@ if it drifts:
   NetCDF or Zarr. When a call fits parameters, it records the effective years
   the fit actually used; when a call reuses a complete `fitting_params` set,
   fitting is skipped and Output Provenance records only the requested years
-  passed to that call. Therefore, always check the originating calibration years
+  passed to that call. A complete Pearson Type III set that is unusable for most
+  values is refitted with gamma, and the record still names the requested years, so
+  only the clamping warning shows that other years were used. Therefore, always
+  check the originating calibration years
   on a parameter array of the fit output itself (for example,
   `read_provenance(fit["alpha"])` under error-escalated
   `CalibrationPeriodClampedWarning`) and store that originating Calibration
