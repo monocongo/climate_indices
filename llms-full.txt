@@ -3700,11 +3700,16 @@ climate_indices/
 ```python
 # Splits data across lat/lon dimensions
 # Each worker processes a spatial subset
-# Shared memory arrays for inputs/outputs
+# Shared memory arrays for inputs/outputs, given to each worker by the initializer
 # Pool size: CPU count - 1
 # A worker that dies raises BrokenProcessPool
-with ProcessPoolExecutor(max_workers=num_workers) as pool:
-    list(pool.map(run_along_axis, work_items))
+with ProcessPoolExecutor(
+    max_workers=num_workers,
+    initializer=_initialize_worker,
+    initargs=(shared_store, float_error_policy, float_error_handler, log_config),
+) as pool:
+    for finished in as_completed([pool.submit(run_along_axis, item) for item in work_items]):
+        finished.result()
 ```
 
 #### 2. Dask Lazy Evaluation (xarray_adapter.py)
