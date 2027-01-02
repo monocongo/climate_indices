@@ -15,6 +15,8 @@ It does not independently validate the method or reproduce the full published ma
 Supply fitted cumulative probabilities directly when an upstream function supports `output_scale="probability"`.
 Do not convert clipped normal scores back into probabilities.
 The probability declaration checks the range, not the distribution fit.
+For a DataArray, `harmonize()` also rejects a probability whose metadata names another output scale.
+See the {ref}`scale check <compound-xarray-route>`.
 
 For physical thresholds, construct Boolean indicators and keep a separate validity mask.
 A comparison with NaN produces `False`, which alone would incorrectly count an unknown observation as a non-occurrence.

@@ -235,7 +235,8 @@ def read_provenance(data: xr.DataArray | xr.Dataset) -> dict[str, Any] | None:
         The decoded record, or None when the object carries none.
 
     Raises:
-        ValueError: If the attribute holds invalid JSON or a JSON value that is not an object.
+        ValueError: If the attribute holds invalid JSON, JSON nested too deeply to decode, or a JSON
+            value that is not an object.
     """
     raw = data.attrs.get(PROVENANCE_ATTR)
     if raw is None:
@@ -243,7 +244,7 @@ def read_provenance(data: xr.DataArray | xr.Dataset) -> dict[str, Any] | None:
     label = repr(data.name) if isinstance(data, xr.DataArray) else "Dataset"
     try:
         record = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
-    except (TypeError, ValueError, RecursionError) as error:  # not text, malformed, or nested too deeply
+    except (TypeError, ValueError, RecursionError) as error:  # a non-text attribute is as invalid as malformed text
         raise ValueError(f"{PROVENANCE_ATTR} of {label} is not valid JSON: {error}") from error
     if not isinstance(record, dict):
         raise ValueError(f"{PROVENANCE_ATTR} of {label} is not a JSON object: {type(record).__name__}")
@@ -790,7 +791,7 @@ def _decode(raw: Any) -> Any:
         return None
     try:
         return json.loads(raw)
-    except (ValueError, RecursionError):  # deep nesting raises the latter
+    except (ValueError, RecursionError):  # JSON nested too deeply to decode is as invalid as malformed text
         return None
 
 
