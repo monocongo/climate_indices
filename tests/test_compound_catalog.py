@@ -346,6 +346,29 @@ def test_malformed_prepared_input_is_rejected(problem: str, error: type[Exceptio
         catalog(hazards)
 
 
+def test_manifest_near_the_nesting_limit_never_raises_recursion_error() -> None:
+    """Accept or reject every manifest around the deepest one that json can decode."""
+
+    def manifest(depth: int) -> str:
+        return '{"x": ' + "[" * depth + "]" * depth + "}"
+
+    decodes, fails = 1, 10**6
+    while fails - decodes > 1:
+        middle = (decodes + fails) // 2
+        try:
+            json.loads(manifest(middle))
+            decodes = middle
+        except RecursionError:
+            fails = middle
+    rejected = []
+    for depth in range(decodes - 30, fails + 1):
+        try:
+            catalog(prepared().assign_attrs(compound_manifest=manifest(depth)))
+        except InvalidArgumentError:
+            rejected.append(depth)
+    assert fails in rejected
+
+
 @pytest.mark.parametrize(
     "labels,repeated",
     [

@@ -340,13 +340,13 @@ def _harmonization_record(metadata: Mapping[str, Any]) -> Mapping[str, Any]:
     """Detach and freeze the embedded harmonization manifest; reject values JSON cannot represent."""
     try:
         copied = json.loads(json.dumps(dict(metadata), allow_nan=False))
-    except (TypeError, ValueError) as exc:
+        return cast(Mapping[str, Any], _freeze(copied))
+    except (TypeError, ValueError, RecursionError) as exc:  # _freeze recurses once per nested level
         raise InvalidArgumentError(
             "hazards.metadata must be a JSON-compatible mapping.",
             argument_name="hazards",
             valid_values="a mapping of JSON strings, numbers, booleans, null, lists, and mappings",
         ) from exc
-    return cast(Mapping[str, Any], _freeze(copied))
 
 
 def _month_index(time: npt.NDArray[np.datetime64]) -> npt.NDArray[np.int64]:
@@ -627,6 +627,7 @@ def _conditional_probability(
         _warn_conditional_support(hazards.time, eligible, n_anchors, n_positive, min_samples, warn)
 
     unit = "month" if groupby == "month" else None
+    harmonization = _harmonization_record(hazards.metadata)
     manifest = {
         "schema_version": _MANIFEST_SCHEMA_VERSION,
         "function": "conditional_probability",
@@ -636,7 +637,7 @@ def _conditional_probability(
         "lag_units": "civil days" if hazards.cadence == "daily" else "calendar months",
         "groupby": groupby,
         "min_samples": min_samples,
-        "calendar": hazards.metadata.get("calendar", "unknown"),
+        "calendar": harmonization.get("calendar", "unknown"),
         "cadence": hazards.cadence,
         "time_start": np.datetime_as_string(hazards.time[0].astype(_UNITS[hazards.cadence]), unit="D"),
         "time_end": np.datetime_as_string(hazards.time[-1].astype(_UNITS[hazards.cadence]), unit="D"),
@@ -661,7 +662,7 @@ def _conditional_probability(
             "or year boundary."
         ),
         "quality_flags": dict(_FLAG_MEANINGS),
-        "harmonization": _harmonization_record(hazards.metadata),
+        "harmonization": harmonization,
     }
     return ConditionalResult(
         given=given,
@@ -719,12 +720,13 @@ def _joint_statistics(
         _warn_support(hazards.time, eligible, n_valid, n_marginal, min_samples, warn)
 
     unit = "month" if groupby == "month" else None
+    harmonization = _harmonization_record(hazards.metadata)
     manifest = {
         "schema_version": _MANIFEST_SCHEMA_VERSION,
         "function": "joint_statistics",
         "groupby": groupby,
         "min_samples": min_samples,
-        "calendar": hazards.metadata.get("calendar", "unknown"),
+        "calendar": harmonization.get("calendar", "unknown"),
         "cadence": hazards.cadence,
         "time_start": np.datetime_as_string(hazards.time[0].astype(_UNITS[hazards.cadence]), unit="D"),
         "time_end": np.datetime_as_string(hazards.time[-1].astype(_UNITS[hazards.cadence]), unit="D"),
@@ -746,7 +748,7 @@ def _joint_statistics(
             "match the independence product; it does not establish independence."
         ),
         "quality_flags": dict(_FLAG_MEANINGS),
-        "harmonization": _harmonization_record(hazards.metadata),
+        "harmonization": harmonization,
     }
     return JointResult(
         names=hazards.names,

@@ -489,6 +489,56 @@ def test_statistics_reject_unprepared_and_malformed_datasets() -> None:
         compound.joint_statistics(sub_daily)
 
 
+def nested_manifest(depth: int) -> str:
+    """Return a JSON manifest holding ``depth`` nested lists."""
+    return '{"x": ' + "[" * depth + "]" * depth + "}"
+
+
+@pytest.mark.parametrize("lazy", [False, True], ids=["eager", "dask"])
+@pytest.mark.parametrize("depth", [600, 10**6], ids=["decodes-but-cannot-freeze", "cannot-decode"])
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda d: compound.joint_statistics(d),
+        lambda d: compound.conditional_probability(d, given="drought", target="heat"),
+        lambda d: compound.bootstrap_dependence(d, statistic="joint_probability", seed=1, n_resamples=1),
+    ],
+    ids=["joint", "conditional", "bootstrap"],
+)
+def test_statistics_reject_a_manifest_nested_too_deeply(call: Any, depth: int, lazy: bool) -> None:
+    """Report a manifest past the recursion limit as an invalid one, not as a RecursionError."""
+    dataset = prepared(lazy=lazy).assign_attrs(compound_manifest=nested_manifest(depth))
+    with pytest.raises(InvalidArgumentError, match="JSON"):
+        call(dataset)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda h: compound.joint_statistics(h),
+        lambda h: compound.conditional_probability(h, given="drought", target="heat"),
+        lambda h: compound.bootstrap_dependence(h, statistic="joint_probability", seed=1, n_resamples=1),
+    ],
+    ids=["joint", "conditional", "bootstrap"],
+)
+def test_statistics_take_the_calendar_from_the_frozen_record(call: Any) -> None:
+    """Freeze a nested calendar once: a second walk, outside the guard, could raise RecursionError."""
+    hazards = dataclasses.replace(numpy_aligned(), metadata={"calendar": {"name": "noleap"}})
+    metadata = call(hazards).metadata
+    assert metadata["calendar"] == {"name": "noleap"}
+    assert metadata["calendar"] is metadata["harmonization"]["calendar"]
+
+
+def test_dask_input_accepts_the_same_nested_manifest_as_eager_input() -> None:
+    """Keep the manifest out of the graph, where naming the tasks would recurse through it."""
+    manifest = nested_manifest(250)
+    eager, lazy = (
+        compound.joint_statistics(prepared(lazy=lazy).assign_attrs(compound_manifest=manifest))
+        for lazy in (False, True)
+    )
+    xr.testing.assert_identical(lazy.compute(), eager)
+
+
 @pytest.mark.parametrize(
     ("call", "match"),
     [

@@ -158,8 +158,9 @@ def _validated_request(
         )
     prepared = _prepare(hazards)
     try:
-        json.dumps(prepared.metadata, allow_nan=False)
-    except (TypeError, ValueError) as exc:
+        # nested as in the catalog's own manifest, so that one can be written too
+        json.dumps({"prepared_hazards": prepared.metadata}, allow_nan=False)
+    except (TypeError, ValueError, RecursionError) as exc:
         raise InvalidArgumentError(
             "hazards.attrs['compound_manifest'] must be a JSON object of finite numbers, strings, booleans, null, "
             "lists, and mappings, as compound.harmonize() writes it.",

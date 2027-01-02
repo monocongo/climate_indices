@@ -182,6 +182,8 @@ def _immutable(array: npt.NDArray[Any]) -> npt.NDArray[Any]:
 
 def _freeze(value: Any) -> Any:
     """Return ``value`` with every nested dict read-only and every list a tuple."""
+    if isinstance(value, _FrozenDict):
+        return value
     if isinstance(value, dict):
         return _FrozenDict({key: _freeze(item) for key, item in value.items()})
     if isinstance(value, list):

@@ -536,7 +536,7 @@ def _prepare(dataset: xr.Dataset) -> _Prepared:
             metadata = json.loads(dataset.attrs[_MANIFEST])
             if not isinstance(metadata, dict):
                 raise TypeError(type(metadata).__name__)
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, RecursionError) as exc:  # nested too deeply is as invalid as malformed
             raise InvalidArgumentError(
                 f"hazards.attrs[{_MANIFEST!r}] must be a JSON object, as compound.harmonize() writes it.",
                 argument_name="hazards",
@@ -565,19 +565,21 @@ def _statistics_block(
     names: tuple[str, ...],
     time: npt.NDArray[np.datetime64],
     cadence: Cadence,
-    metadata: Mapping[str, Any],
     groupby: str,
     fields: tuple[tuple[str, int], ...],
     **options: Any,
 ) -> tuple[npt.NDArray[Any], ...]:
-    """Run one NumPy core on a block; ``fields`` names each result array and its leading group axes."""
+    """Run one NumPy core on a block; ``fields`` names each result array and its leading group axes.
+
+    The block gets no manifest: it returns arrays only, and Dask would walk a nested one to name its tasks.
+    """
     hazards = AlignedHazards(
         names,
         time,
         cadence,
         np.moveaxis(exceedance, (-2, -1), (0, 1)),
         np.moveaxis(valid, (-2, -1), (0, 1)),
-        metadata,
+        {},
     )
     result = compute(hazards, groupby=groupby, **options)
     # xarray wants the core dimensions last; the NumPy layout has them first
@@ -623,7 +625,6 @@ def _statistics_dataset(
             "names": prepared.names,
             "time": prepared.day,
             "cadence": prepared.cadence,
-            "metadata": prepared.metadata,
             "groupby": groupby,
             "fields": tuple((field.name, len(lead)) for field, lead in zip(fields, leads, strict=True)),
             # the lazy route leaves the value-dependent support conditions to quality_flags
