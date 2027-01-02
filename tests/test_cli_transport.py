@@ -10,6 +10,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing.process import BaseProcess
 
@@ -225,7 +226,34 @@ def test_pool_gives_a_worker_the_current_logging_setup(monkeypatch, start_method
     np.testing.assert_array_equal(transport.read("out")[:, :3], [[15.0, 1.0, 1.0]] * 2)
 
 
-_DEAD_WORKER_SCRIPT = """
+def _run_program(tmp_path, source):
+    """Run ``source`` as a program and return its exit code, output and errors once all its processes have ended.
+
+    A program of its own, so that a run that never ends fails one test and not the whole test run.
+    """
+    script = tmp_path / "program.py"
+    script.write_text(source, encoding="utf-8")
+    program = subprocess.Popen(
+        [sys.executable, str(script)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        # the workers inherit both pipes, so this also waits for the last worker
+        output, errors = program.communicate(timeout=60)
+    finally:
+        if sys.platform == "win32":
+            program.kill()
+        else:
+            # the program and whatever it started; nothing is left of them when the test passes
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(program.pid, signal.SIGKILL)
+    return program.returncode, output, errors
+
+
+_DEAD_WORKER_PROGRAM = """
 import os
 
 from climate_indices._cli_transport import PoolExecutor, SharedArrayStore
@@ -243,15 +271,11 @@ if __name__ == "__main__":
 
 def test_pool_reports_a_dead_worker(tmp_path):
     """A worker that ends without a result, such as one killed when memory runs out, ends the run with an error."""
-    script = tmp_path / "dead_worker.py"
-    script.write_text(_DEAD_WORKER_SCRIPT, encoding="utf-8")
+    exit_code, output, errors = _run_program(tmp_path, _DEAD_WORKER_PROGRAM)
 
-    # a separate process, so that a run that never ends fails this test only
-    completed = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=60)
-
-    assert completed.returncode != 0
-    assert "BrokenProcessPool" in completed.stderr
-    assert "returned" not in completed.stdout
+    assert exit_code != 0
+    assert "BrokenProcessPool" in errors
+    assert "returned" not in output
 
 
 def _raise_invalid_argument(item):
@@ -274,7 +298,10 @@ def _ignore(item):
 
 @pytest.mark.parametrize("start_method", ["spawn", "fork"])
 def test_pool_leaves_no_worker_when_another_cannot_start(monkeypatch, start_method):
-    """A process limit met by the second worker raises its own error and ends the first worker."""
+    """A process limit met by the second worker raises its own error and ends the first worker.
+
+    Only with fork would the executor itself leave the first worker running.
+    """
     _use_start_method(monkeypatch, start_method)
     started = []
     start = BaseProcess.start
@@ -316,37 +343,44 @@ def test_pool_ends_its_workers_once_the_results_are_in(monkeypatch):
     assert all(worker.exitcode not in (None, 0) for worker in started)
 
 
-_KILLED_PARENT_SCRIPT = """
+def test_pool_leaves_other_child_processes_alone():
+    """Only the workers of this run are ended, not a process that the caller started before."""
+    other = multiprocessing.Process(target=time.sleep, args=(60,))
+    other.start()
+    try:
+        _cli_transport.PoolExecutor(_cli_transport.SharedArrayStore(), 2).map(_ignore, [0, 1])
+        other.join(timeout=0.5)
+        assert other.is_alive()
+    finally:
+        other.kill()
+        other.join()
+
+
+_KILLED_PARENT_PROGRAM = """
+import multiprocessing
+import os
+import signal
 import time
 
 from climate_indices._cli_transport import PoolExecutor, SharedArrayStore
 
 
-def report_and_wait(seconds):
-    print("started", flush=True)
-    time.sleep(seconds)
+def kill_the_parent(item):
+    os.kill(multiprocessing.parent_process().pid, signal.SIGKILL)
+    time.sleep(600)
 
 
 if __name__ == "__main__":
-    PoolExecutor(SharedArrayStore(), 2).map(report_and_wait, [0, 600])
+    PoolExecutor(SharedArrayStore(), 2).map(kill_the_parent, [0, 1])
 """
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="a Windows worker does not inherit the script's output pipe")
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no SIGKILL")
 def test_workers_end_with_a_killed_parent(tmp_path):
-    """Neither an idle nor a busy worker outlives a parent that was killed."""
-    script = tmp_path / "killed_parent.py"
-    script.write_text(_KILLED_PARENT_SCRIPT, encoding="utf-8")
-    parent = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, text=True, start_new_session=True)
-    try:
-        assert [parent.stdout.readline() for _ in range(2)] == ["started\n"] * 2
-        parent.kill()
-        # the workers hold the other end of this pipe, so it closes when the last one ends
-        parent.communicate(timeout=10)
-    finally:
-        # the group is the parent and whatever it started; it is gone when the test passes
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(parent.pid, signal.SIGKILL)
+    """No worker outlives a parent that was killed, not even one that is busy."""
+    exit_code, _, _ = _run_program(tmp_path, _KILLED_PARENT_PROGRAM)
+
+    assert exit_code == -signal.SIGKILL
 
 
 @pytest.mark.parametrize(("platform", "expected"), [("win32", 61), ("linux", 100)])
