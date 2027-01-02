@@ -7,7 +7,7 @@ The **climate_indices** library implements a **layered library architecture** op
 ### Architectural Highlights
 - **Dual API Design**: Maintains backward-compatible numpy API while providing modern xarray/Dask integration
 - **Layered Separation**: Clean boundaries between user interfaces, computation, and infrastructure
-- **Parallelization Strategy**: Multiprocessing for CLI, Dask for xarray workflows
+- **Parallelization Strategy**: Shared-memory multiprocessing for the CLI's SPI, SPEI, PNP, PET, and Palmer indices; Dask for the xarray API and the CLI indices that call it
 - **Exception Hierarchy**: Structured error handling with context-rich exceptions
 - **Test Architecture**: Comprehensive fixture-based testing with property-based validation
 
@@ -1322,13 +1322,13 @@ docker run -v "$(pwd)/data:/data" climate_indices:X.Y.Z \
 See [ADR-0001](adr/0001-dual-numpy-xarray-api.md).
 
 ### 2. Multiprocessing vs Dask
-**Decision**: Use multiprocessing in CLI, Dask in xarray API.
+**Decision**: Use multiprocessing for the CLI's shared-memory indices (SPI, SPEI, PNP, PET, and Palmer), Dask in the xarray API. The other CLI indices call the xarray API, so they use Dask too.
 
 **Rationale**:
-- **Multiprocessing**: Predictable memory usage, no Dask dependency for CLI users
+- **Multiprocessing**: Predictable memory usage
 - **Dask**: Lazy evaluation, better integration with xarray ecosystem, dynamic scheduling
 
-**Trade-off**: Separate parallelization logic in CLI and xarray layers.
+**Trade-off**: Separate parallelization logic in the shared-memory and Dask paths.
 
 See [ADR-0002](adr/0002-multiprocessing-cli-dask-xarray.md).
 
